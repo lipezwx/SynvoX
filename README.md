@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.png" alt="Synvox" height="90">
+  <img src="docs/icon.png" width="128" alt="Synvox app icon">
 </p>
 
 <h1 align="center">Synvox Invoice Extractor</h1>
