@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.0 (2026-12-02)
+
+- **AI invoice reader.** PDF pages go to a vision-language model, which reads them like a person
+  (layout, stamps, poor scans) and returns the fields as JSON. Much more accurate than OCR + rules.
+  - Switchable providers and models in the new *Invoice reader* panel: **NVIDIA NIM** (free key; default
+    Qwen3.5 VL 397B), **OpenRouter** free Qwen2.5-VL models, **Ollama** (Qwen-VL on your own PC, offline),
+    or any **OpenAI-compatible** server. Type any model id, or load the provider's vision models with ↻.
+  - The model's reading is merged over the text-layer parse: a checksummed NF-e/CT-e access key still
+    wins, and dates/amounts that don't parse are ignored.
+  - If the AI can't be reached, the local text + OCR reader takes over (can be turned off).
+  - Rows read by the AI are tagged *· AI*; the raw JSON is kept in the logs folder.
+  - No new dependency: HTTP uses the standard library.
+- **New look: monochrome with a subtle green.** Cool mist-on-ink palette, one sage accent for on-states,
+  focus and live AI.
+- **Floating acrylic panels.** Cards blur the backdrop behind them, with grain and soft layered shadows;
+  settings open as a floating sheet. On Windows 10/11 the window itself can blur the desktop behind it
+  (*Acrylic window*, on by default).
+
 ## 1.3.0 (2026-12-02)
 
 - **Company or personal finance.** A new welcome screen lets you pick a space; each keeps its own book of bills,

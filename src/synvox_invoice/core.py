@@ -4,6 +4,7 @@ Extraction of invoice data from PDF text + export to the fixed XLSX model.
 No GUI code here, so it can be tested or reused from scripts.
 """
 import getpass
+import json
 import os
 import re
 from datetime import date, datetime
@@ -503,6 +504,111 @@ def extract_invoice(path, lancado_por="", tipo_default="", dump_dir=None, use_oc
         except OSError:
             pass
     return row, missing, used
+
+
+def merge_ai(row, ai, text=""):
+    """Lay the AI reading over a regex row. AI values win, except where the regex value is backed by
+    a checksummed access key (the NF/CT-e number) and where an AI value doesn't parse.
+    Returns the list of columns the AI filled or changed."""
+    touched = []
+
+    def put(col, value):
+        value = (value or "").strip()
+        if value and value != row[col]:
+            row[col] = value
+            touched.append(col)
+
+    def digits(v):
+        return re.sub(r"\D", "", str(v or "")).lstrip("0")
+
+    key = digits(ai.get("chave_acesso"))
+    key = key.zfill(44) if len(key) in (43, 44) else ""
+    key_valid = _key_ok(key)
+    tipo = str(ai.get("tipo") or "").strip()
+    if tipo in ("NF", "CTE", "Fatura", "Serviço", "Boleto"):
+        put(TIPO, tipo)
+
+    if tipo == "CTE":
+        if key_valid and key[20:22] in ("57", "67"):
+            put(CTE, _key_number(key))
+        elif not row[CTE]:
+            put(CTE, digits(ai.get("cte") or ai.get("numero")))
+        refs = [digits(n) for n in (ai.get("nfs_referenciadas") or []) if digits(n)]
+        if refs and not row[NF]:
+            put(NF, " / ".join(dict.fromkeys(refs)))
+    else:
+        if key_valid and key[20:22] in ("55", "65"):
+            put(NF, _key_number(key))
+        elif not (row[NF] and _find_keys(text)):     # a key found in the text layer is checksummed
+            put(NF, digits(ai.get("numero")))
+
+    emis = parse_date(str(ai.get("emissao") or ""))
+    if emis and emis.year > 2000:
+        put(EMIS, fmt_date(emis))
+        put(COMP, fmt_comp(emis))
+    venc = parse_date(str(ai.get("vencimento") or ""))
+    if venc and venc.year > 2000 and (not emis or venc >= emis):
+        put(VENC, fmt_date(venc))
+
+    val = ai.get("valor_total")
+    try:
+        val = float(val) if isinstance(val, (int, float)) else parse_money(str(val or ""))
+    except ValueError:
+        val = None
+    if val and val > 0:
+        put(VAL, fmt_money(val))
+
+    forn = _clean_name(str(ai.get("fornecedor") or ""))
+    if forn and len(forn) >= 3:
+        put(FORN, forn)
+    ped = str(ai.get("pedido") or "").strip()
+    if ped and len(ped) <= 30:
+        put(PED, ped)
+    return touched
+
+
+def extract_invoice_ex(path, lancado_por="", tipo_default="", dump_dir=None, use_ocr=True, on_ocr=None,
+                       ai_settings=None, on_ai=None):
+    """Returns (row, missing_field_names, source, note).
+    source is "text", "ocr" or "ai"; note explains a fallback (e.g. why the AI was not used).
+    With ai_settings enabled, the page images go to the vision model and its reading is merged over
+    the text-layer parse; if the model can't be reached, the normal text/OCR path is used instead."""
+    name = os.path.basename(path)
+    note = ""
+
+    if ai_settings is not None and ai_settings.enabled:
+        from . import ai_vision
+        try:
+            text, _ = read_pdf_text_ex(path, use_ocr=False)
+        except ValueError:
+            text = ""
+        row, _ = parse_text(text, lancado_por, tipo_default, filename=name)
+        try:
+            if on_ai:
+                on_ai()
+            ai = ai_vision.read_invoice(path, ai_settings, text_layer=text)
+            merge_ai(row, ai, text)
+            missing = [HEADERS[i].replace("\n", " ").strip() for i in REQUIRED if not row[i]]
+            _dump(dump_dir, name + ".ai.json", json.dumps(ai, ensure_ascii=False, indent=2))
+            return row, missing, "ai", ""
+        except Exception as err:
+            note = f"AI reader unavailable ({err})"
+            if not ai_settings.ocr_fallback:
+                raise ValueError(note) from None
+
+    row, missing, used = extract_invoice(path, lancado_por, tipo_default, dump_dir, use_ocr, on_ocr)
+    return row, missing, ("ocr" if used else "text"), note
+
+
+def _dump(dump_dir, filename, content):
+    if not dump_dir:
+        return
+    try:
+        os.makedirs(dump_dir, exist_ok=True)
+        with open(os.path.join(dump_dir, filename), "w", encoding="utf-8") as f:
+            f.write(content)
+    except OSError:
+        pass
 
 
 # ---------------------------------------------------------------

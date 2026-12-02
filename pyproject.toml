@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "synvox-invoice-extractor"
-version = "1.3.0"
+version = "1.4.0"
 description = "Synvox: scan invoice PDFs, keep company or personal bills, income and balance, export to XLSX."
 readme = "README.md"
 requires-python = ">=3.10"

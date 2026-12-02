@@ -1,10 +1,11 @@
 """
 Synvox visual identity: design tokens + the Qt stylesheet.
 
-Palette (sampled from the brand reference image):
-    Ink     #0D1311  near-black green, the canvas
-    Cream   #F6EECA  warm cream, the single "light" colour
-Everything else is derived from those two so the UI stays monochrome-warm.
+Palette (v1.4, monochrome):
+    Ink     #0B100E  near-black green, the canvas
+    Mist    #E8EDE7  cool off-white, the single "light" colour (kept under the name CREAM)
+    Sage    #86B596  the one accent: focus, "on" states, live AI. Used sparingly.
+Everything else is derived from Ink and Mist so the UI stays monochrome, with a faint green cast.
 
 Like Raining Md, the neutral steps (panel, line, muted...) are plain mixes of Ink and Cream,
 so a new surface can never drift off-brand. Forest is the one Synvox-only accent: it tints
@@ -19,16 +20,18 @@ from PySide6.QtGui import QColor, QFont
 from . import paths
 
 # ---- core palette -------------------------------------------------
-INK = QColor("#0D1311")          # window / canvas
-CREAM = QColor("#F6EECA")        # primary brand colour: text, accents, primary button
-CREAM_HI = QColor("#FFF8DA")     # hover state for cream surfaces
-CREAM_DIM = QColor("#CFC699")    # secondary cream (muted accents)
+INK = QColor("#0B100E")          # window / canvas
+CREAM = QColor("#E8EDE7")        # "mist": text, icons, primary button
+CREAM_HI = QColor("#F7FAF5")     # hover state for light surfaces
+CREAM_DIM = QColor("#B9C4BB")    # pressed / secondary light
+SAGE = QColor("#86B596")         # the single accent: on-states, focus, AI
+SAGE_DIM = QColor("#4E7A5E")
 
 # ---- derived surfaces --------------------------------------------
-SURFACE = QColor("#141C19")      # cards, popups
-SURFACE_HI = QColor("#1B2622")   # raised surface
-FOREST = QColor("#2B4A3B")       # ambient glow
-FOREST_DEEP = QColor("#16261F")  # deep glow
+SURFACE = QColor("#121915")      # cards, popups
+SURFACE_HI = QColor("#19221D")   # raised surface
+FOREST = QColor("#1F3A2B")       # ambient glow (subtle green)
+FOREST_DEEP = QColor("#122019")  # deep glow
 
 
 def mix(a, b, t):
@@ -104,13 +107,13 @@ QLineEdit, QComboBox {{
     padding: 0 20px;
     min-height: {FIELD_H - 2}px;
     font-size: {T_BODY}px;
-    selection-background-color: {CREAM.name()};
+    selection-background-color: {SAGE.name()};
     selection-color: {INK.name()};
 }}
 QLineEdit:hover, QComboBox:hover {{ background: {css(CREAM, 0.10)}; }}
 QLineEdit:focus, QComboBox:focus {{
     background: {css(CREAM, 0.10)};
-    border: 2px solid {css(CREAM, 0.85)};
+    border: 2px solid {css(SAGE, 0.85)};
     padding: 0 19px;
 }}
 QComboBox::drop-down {{ border: none; width: 40px; }}

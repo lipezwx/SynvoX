@@ -1,12 +1,13 @@
+import dataclasses
 import math
 import os
 import threading
 import time
 from datetime import datetime
 
-from PySide6.QtCore import (QEasingCurve, QEvent, QPointF, QPropertyAnimation, QRectF, QSize, Qt,
-                            QTimer, QVariantAnimation, Signal)
-from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QKeySequence, QLinearGradient,
+from PySide6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnimation, QRectF, QSize,
+                            Qt, QTimer, QVariantAnimation, Signal)
+from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QImage, QKeySequence, QLinearGradient,
                            QPainter, QPainterPath, QPen, QRadialGradient, QShortcut)
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication, QComboBox,
                                QFileDialog, QFrame, QGraphicsDropShadowEffect,
@@ -14,9 +15,9 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication,
                                QSizeGrip, QStackedWidget, QStyledItemDelegate, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
-from . import APP_NAME, __version__, core, ocr, paths
+from . import APP_NAME, __version__, ai_vision, core, ocr, paths, winfx
 from .theme import (BTN_H, CREAM, CREAM_DIM, CREAM_HI, DANGER, FIELD_H, FOREST, FOREST_DEEP, INK,
-                    MUTED, R_CARD, SOFT, STYLE, SURFACE, T_BODY, T_CAPTION, T_LARGE, T_TITLE, css,
+                    MUTED, R_CARD, SAGE, SOFT, STYLE, SURFACE, T_BODY, T_CAPTION, T_LARGE, T_TITLE, css,
                     font, mix, rgba)
 
 TIPOS = ["NF", "CTE", "Serviço", "Fatura"]
@@ -150,7 +151,7 @@ class GlassButton(HoverMixin, QPushButton):
 
         self._fx = QGraphicsDropShadowEffect(self)
         if kind == "primary":
-            self._fx.setColor(rgba(CREAM, 120))
+            self._fx.setColor(rgba(SAGE, 95))
             self._fx.setOffset(0, 6)
             self._blur = 34
         else:
@@ -214,7 +215,7 @@ class GlassButton(HoverMixin, QPushButton):
             text_color = mix(CREAM, CREAM_HI, h)
 
         if self._kb_focus:
-            ring = QPen(rgba(CREAM, 150), 2)
+            ring = QPen(rgba(SAGE, 200), 2)
             p.setPen(ring)
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(rect.adjusted(-1.5, -1.5, 1.5, 1.5), r + 1.5, r + 1.5)
@@ -277,7 +278,7 @@ class Switch(HoverMixin, QAbstractButton):
         p.drawRoundedRect(track, r, r)
         if k > 0:
             p.setPen(Qt.NoPen)
-            p.setBrush(rgba(mix(CREAM, CREAM_HI, h), 255 * k))
+            p.setBrush(rgba(mix(SAGE, CREAM, 0.15 * h), 255 * k))
             p.drawRoundedRect(track, r, r)
 
         pad = 4
@@ -287,25 +288,73 @@ class Switch(HoverMixin, QAbstractButton):
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(0, 0, 0, 60))
         p.drawEllipse(knob.translated(0, 1.5))
-        p.setBrush(mix(CREAM, INK, 0.92 * k) if k > 0.5 else CREAM)
+        p.setBrush(CREAM)
         p.drawEllipse(knob)
 
         if self._kb_focus:
-            p.setPen(QPen(rgba(CREAM, 150), 2))
+            p.setPen(QPen(rgba(SAGE, 200), 2))
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(rect.adjusted(-1.5, -1.5, 1.5, 1.5), r + 1.5, r + 1.5)
 
 
+_NOISE = None
+
+
+def noise_tile():
+    """128px tile of faint grain: what makes a blurred surface read as acrylic, not plastic."""
+    global _NOISE
+    if _NOISE is None:
+        import random
+        rnd = random.Random(7)
+        img = QImage(128, 128, QImage.Format_ARGB32_Premultiplied)
+        img.fill(Qt.transparent)
+        for y in range(128):
+            for x in range(128):
+                v = rnd.randint(0, 255)
+                a = rnd.randint(0, 9)
+                img.setPixelColor(x, y, QColor(v, v, v, a))
+        _NOISE = img
+    return _NOISE
+
+
+def paint_acrylic(widget, p, path, tint_alpha=150, veil=14):
+    """Fill `path` (widget coordinates) with acrylic: the window backdrop, heavily blurred,
+    under an ink tint, a faint mist veil and grain."""
+    win = widget.window()
+    blur = getattr(win, "_backdrop_blur", None)
+    p.save()
+    p.setClipPath(path)
+    if blur is not None and not blur.isNull():
+        off = widget.mapTo(win, QPoint(0, 0))
+        sx = win.width() / blur.width()
+        sy = win.height() / blur.height()
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.drawImage(QRectF(-off.x(), -off.y(), blur.width() * sx, blur.height() * sy), blur)
+    p.fillPath(path, rgba(INK, tint_alpha))
+    g = QLinearGradient(path.boundingRect().topLeft(), path.boundingRect().bottomLeft())
+    g.setColorAt(0, rgba(CREAM, veil + 6))
+    g.setColorAt(1, rgba(CREAM, max(0, veil - 8)))
+    p.fillPath(path, g)
+    p.fillPath(path, QBrush(noise_tile()))
+    p.restore()
+
+
 class GlassCard(QFrame):
-    """Translucent rounded container."""
+    """Floating acrylic panel. The window paints its soft drop shadow (see App.paintEvent),
+    so the card stays a plain widget and its children render at full speed."""
+    floating = True
+    radius = R_CARD
 
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        p.setBrush(glass_fill(rect, 0, top=16, bottom=7, lift=0))
-        p.setPen(glass_edge(rect, 0, top=44, bottom=16))
-        p.drawRoundedRect(rect, R_CARD, R_CARD)
+        path = QPainterPath()
+        path.addRoundedRect(rect, self.radius, self.radius)
+        paint_acrylic(self, p, path)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(glass_edge(rect, 0, top=52, bottom=12))
+        p.drawRoundedRect(rect, self.radius, self.radius)
 
 
 # =====================
@@ -322,6 +371,7 @@ class DropZone(HoverMixin, QWidget):
         self._init_hover()
         self._busy = False
         self._busy_left = 0
+        self.busy_title = "Reading PDFs…"
         self._spin = 0
         self._spinner = QTimer(self)
         self._spinner.timeout.connect(self._tick)
@@ -365,8 +415,11 @@ class DropZone(HoverMixin, QWidget):
             p.setBrush(rgba(CREAM, 16 * h * (5 - i) / 4))
             p.drawRoundedRect(rect.adjusted(-i * 2, -i * 2, i * 2, i * 2), radius + i * 2, radius + i * 2)
 
-        p.setBrush(glass_fill(rect, h, top=26, bottom=10, lift=34))
-        p.setPen(glass_edge(rect, h, width=1.4, top=80, bottom=26))
+        path = QPainterPath()
+        path.addRoundedRect(rect, radius, radius)
+        paint_acrylic(self, p, path, tint_alpha=130, veil=16 + int(22 * h))
+        p.setBrush(Qt.NoBrush)
+        p.setPen(glass_edge(rect, h, width=1.4, top=70, bottom=18))
         p.drawRoundedRect(rect, radius, radius)
 
         # icon bubble
@@ -374,7 +427,7 @@ class DropZone(HoverMixin, QWidget):
         bx, by = rect.left() + 28, rect.center().y() - size / 2
         bubble = QRectF(bx, by, size, size)
         p.setPen(Qt.NoPen)
-        p.setBrush(CREAM if (h > 0.5 or self._busy) else rgba(CREAM, 40))
+        p.setBrush(SAGE if (h > 0.5 or self._busy) else rgba(CREAM, 34))
         p.drawEllipse(bubble)
         ink_on = h > 0.5 or self._busy
         pen = QPen(INK if ink_on else CREAM, 3.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
@@ -393,7 +446,7 @@ class DropZone(HoverMixin, QWidget):
 
         tx = bx + size + 24
         if self._busy:
-            title = "Reading PDFs…"
+            title = self.busy_title
             sub = (f"{self._busy_left} left · this only takes a moment" if self._busy_left
                    else "Almost there")
         else:
@@ -409,7 +462,7 @@ class DropZone(HoverMixin, QWidget):
                    Qt.AlignLeft | Qt.AlignVCenter, sub)
 
         if self._kb_focus:
-            p.setPen(QPen(rgba(CREAM, 150), 2))
+            p.setPen(QPen(rgba(SAGE, 200), 2))
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(rect.adjusted(-3, -3, 3, 3), radius + 3, radius + 3)
 
@@ -490,7 +543,7 @@ class Toast(QLabel):
         border = DANGER.name() if error else css(CREAM, 0.30)
         self.setStyleSheet(f"""
             QLabel {{
-                background: rgba(27,38,34,240); color: {CREAM.name()};
+                background: rgba(18,26,22,236); color: {CREAM.name()};
                 border: 1px solid {border}; border-radius: 26px; padding: 15px 30px;
             }}
         """)
@@ -507,6 +560,365 @@ class Toast(QLabel):
 
 
 # =====================
+# AI READER PANEL (floating sheet)
+# =====================
+class ReaderChip(HoverMixin, QAbstractButton):
+    """Shows which reader scans the PDFs (AI model or local OCR); click to change it."""
+
+    def __init__(self):
+        super().__init__()
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setFixedHeight(FIELD_H)
+        self._init_hover()
+        self.ai, self.title, self.sub = False, "", ""
+
+    def set_state(self, ai, title, sub):
+        self.ai, self.title, self.sub = ai, title, sub
+        w = max(QFontMetrics(font(15, QFont.DemiBold)).horizontalAdvance(title),
+                QFontMetrics(font(12)).horizontalAdvance(sub))
+        self.setFixedWidth(w + 92)
+        self.update()
+
+    def sizeHint(self):
+        return QSize(self.width(), FIELD_H)
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        h = self._hover
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        r = rect.height() / 2
+        p.setBrush(glass_fill(rect, h, top=26, bottom=12, lift=26))
+        p.setPen(glass_edge(rect, h))
+        p.drawRoundedRect(rect, r, r)
+        # status dot: sage + halo when the AI is live
+        c = QPointF(rect.left() + 24, rect.center().y())
+        if self.ai:
+            p.setPen(Qt.NoPen)
+            p.setBrush(rgba(SAGE, 60))
+            p.drawEllipse(c, 9, 9)
+        p.setPen(Qt.NoPen)
+        p.setBrush(SAGE if self.ai else rgba(CREAM, 120))
+        p.drawEllipse(c, 4.5, 4.5)
+        tx = rect.left() + 44
+        p.setPen(CREAM)
+        p.setFont(font(15, QFont.DemiBold))
+        p.drawText(QRectF(tx, rect.top() + 4, rect.width() - 70, 21), Qt.AlignLeft | Qt.AlignVCenter, self.title)
+        p.setPen(MUTED)
+        p.setFont(font(12))
+        p.drawText(QRectF(tx, rect.top() + 23, rect.width() - 70, 17), Qt.AlignLeft | Qt.AlignVCenter, self.sub)
+        p.setPen(QPen(rgba(CREAM, 150 + 90 * h), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        x, y = rect.right() - 24, rect.center().y()
+        p.drawLine(QPointF(x - 4, y - 4), QPointF(x, y))
+        p.drawLine(QPointF(x - 4, y + 4), QPointF(x, y))
+        if self._kb_focus:
+            p.setPen(QPen(rgba(SAGE, 200), 2))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(rect.adjusted(-1.5, -1.5, 1.5, 1.5), r + 1.5, r + 1.5)
+
+
+class Sheet(GlassCard):
+    radius = 30
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(rect, self.radius, self.radius)
+        paint_acrylic(self, p, path, tint_alpha=190, veil=18)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(glass_edge(rect, 0, top=70, bottom=16))
+        p.drawRoundedRect(rect, self.radius, self.radius)
+
+
+class AiPanel(QWidget):
+    """Overlay: dimmed scrim + a floating acrylic sheet sliding in from the right."""
+    saved = Signal()
+    _tested = Signal(bool, str)
+    _models = Signal(list, str)
+
+    W = 460
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.hide()
+        self._fade = 0.0
+        self.sheet = Sheet(self)
+        lay = QVBoxLayout(self.sheet)
+        lay.setContentsMargins(30, 26, 30, 26)
+        lay.setSpacing(12)
+
+        head = QHBoxLayout()
+        title = QLabel("Invoice reader")
+        title.setFont(font(T_TITLE, QFont.Bold))
+        title.setStyleSheet(f"color: {CREAM.name()};")
+        close = GlassButton("✕", height=36, px=14, circle=True)
+        close.clicked.connect(self.close_panel)
+        head.addWidget(title)
+        head.addStretch()
+        head.addWidget(close)
+        lay.addLayout(head)
+        sub = QLabel("A vision AI model reads the page like a person does: layout, stamps, handwriting "
+                     "and low-quality scans. Much more accurate than OCR + rules.")
+        sub.setWordWrap(True)
+        sub.setFont(font(T_CAPTION))
+        sub.setStyleSheet(f"color: {SOFT.name()};")
+        lay.addWidget(sub)
+        lay.addSpacing(4)
+
+        def caption(text):
+            l = QLabel(text)
+            l.setFont(font(T_CAPTION - 1, QFont.DemiBold))
+            l.setStyleSheet(f"color: {MUTED.name()}; padding-left: 6px; letter-spacing: 1px;")
+            return l
+
+        def switch_row(text, sw):
+            row = QHBoxLayout()
+            lbl = QLabel(text)
+            lbl.setFont(font(15, QFont.Medium))
+            lbl.setStyleSheet(f"color: {CREAM.name()};")
+            row.addWidget(lbl)
+            row.addStretch()
+            row.addWidget(sw)
+            return row
+
+        self.sw_ai = Switch()
+        lay.addLayout(switch_row("Read invoices with AI", self.sw_ai))
+
+        lay.addWidget(caption("PROVIDER"))
+        self.cb_provider = QComboBox()
+        for key, prov in ai_vision.PROVIDERS.items():
+            self.cb_provider.addItem(prov["label"], key)
+        lay.addWidget(self.cb_provider)
+
+        lay.addWidget(caption("MODEL"))
+        mrow = QHBoxLayout()
+        mrow.setSpacing(8)
+        self.cb_model = QComboBox()
+        self.cb_model.setEditable(True)
+        self.cb_model.setInsertPolicy(QComboBox.NoInsert)
+        self.btn_fetch = GlassButton("↻", height=FIELD_H, px=17, circle=True)
+        self.btn_fetch.setToolTip("Load the vision models this provider offers")
+        mrow.addWidget(self.cb_model, 1)
+        mrow.addWidget(self.btn_fetch)
+        lay.addLayout(mrow)
+
+        self.lbl_key = caption("API KEY")
+        lay.addWidget(self.lbl_key)
+        self.in_key = QLineEdit()
+        self.in_key.setEchoMode(QLineEdit.Password)
+        lay.addWidget(self.in_key)
+
+        self.lbl_url = caption("SERVER ADDRESS")
+        lay.addWidget(self.lbl_url)
+        self.in_url = QLineEdit()
+        self.in_url.setPlaceholderText("http://localhost:1234/v1")
+        lay.addWidget(self.in_url)
+
+        lay.addSpacing(6)
+        self.sw_fallback = Switch()
+        lay.addLayout(switch_row("Use local OCR if the AI fails", self.sw_fallback))
+        self.sw_acrylic = Switch()
+        lay.addLayout(switch_row("Acrylic window (Windows)", self.sw_acrylic))
+        self.sw_acrylic.setEnabled(winfx.supported())
+
+        self.status = QLabel("")
+        self.status.setWordWrap(True)
+        self.status.setFont(font(T_CAPTION))
+        self.status.setMinimumHeight(36)
+        lay.addWidget(self.status)
+        lay.addStretch()
+
+        btns = QHBoxLayout()
+        self.btn_test = GlassButton("Test connection")
+        self.btn_save = GlassButton("Save", kind="primary", hpad=40)
+        btns.addWidget(self.btn_test)
+        btns.addStretch()
+        btns.addWidget(self.btn_save)
+        lay.addLayout(btns)
+
+        self.cb_provider.currentIndexChanged.connect(self._provider_changed)
+        self.btn_fetch.clicked.connect(self._fetch)
+        self.btn_test.clicked.connect(self._test)
+        self.btn_save.clicked.connect(self._save)
+        self._tested.connect(self._on_tested)
+        self._models.connect(self._on_models)
+        self._keys = {}
+        self._prev_provider = None
+
+        self._anim = QVariantAnimation(self)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.valueChanged.connect(self._step)
+
+    # ----- data -----
+    def load(self, st):
+        self.settings = st
+        self._keys = dict(st.api_keys)
+        self.sw_ai.setChecked(st.enabled)
+        self.sw_fallback.setChecked(st.ocr_fallback)
+        self.sw_acrylic.setChecked(st.window_acrylic and winfx.supported())
+        self._prev_provider = None
+        i = max(0, self.cb_provider.findData(st.provider))
+        self.cb_provider.blockSignals(True)
+        self.cb_provider.setCurrentIndex(i)
+        self.cb_provider.blockSignals(False)
+        self._provider_changed(keep_model=st.model)
+        self.in_url.setText(st.base_url)
+
+    def _current(self):
+        prov = self.cb_provider.currentData()
+        self._keys[prov] = self.in_key.text().strip()
+        st = dataclasses.replace(self.settings)
+        st.enabled = self.sw_ai.isChecked()
+        st.provider = prov
+        st.model = self.cb_model.currentText().strip()
+        st.api_keys = {k: v for k, v in self._keys.items() if v}
+        st.base_url = self.in_url.text().strip() if prov == "custom" or self.in_url.text().strip() != \
+            ai_vision.PROVIDERS[prov]["base_url"] else ""
+        st.ocr_fallback = self.sw_fallback.isChecked()
+        st.window_acrylic = self.sw_acrylic.isChecked()
+        return st
+
+    def _provider_changed(self, *_, keep_model=None):
+        if self._prev_provider:
+            self._keys[self._prev_provider] = self.in_key.text().strip()
+        key = self.cb_provider.currentData()
+        prov = ai_vision.PROVIDERS[key]
+        self._prev_provider = key
+        self.cb_model.clear()
+        self.cb_model.addItems(prov["models"])
+        self.cb_model.setCurrentText(keep_model or (prov["models"][0] if prov["models"] else ""))
+        self.in_key.setText(self._keys.get(key, ""))
+        self.in_key.setPlaceholderText(prov["key_hint"])
+        self.in_url.setText("" if key != "custom" else self.in_url.text())
+        self.in_url.setPlaceholderText(prov["base_url"] or "http://localhost:1234/v1")
+        custom = key == "custom"
+        self.lbl_url.setVisible(custom)
+        self.in_url.setVisible(custom)
+        tip = {"nvidia": "Free key: build.nvidia.com → sign in → Get API Key. Qwen3.5 VL is the default.",
+               "openrouter": "Free key: openrouter.ai → Keys. Models ending in :free cost nothing.",
+               "ollama": "Install Ollama, then run:  ollama pull qwen2.5vl:7b   (works offline).",
+               "custom": "Any OpenAI-compatible server: LM Studio, vLLM, DashScope, SiliconFlow…"}[key]
+        self._status(tip, None)
+
+    def _status(self, text, ok):
+        color = CREAM.name() if ok is None else (SAGE.name() if ok else DANGER.name())
+        self.status.setStyleSheet(f"color: {color if ok is not None else SOFT.name()};")
+        self.status.setText(text)
+
+    def _fetch(self):
+        st = self._current()
+        self._status("Loading models…", None)
+        threading.Thread(target=lambda: self._run_fetch(st), daemon=True).start()
+
+    def _run_fetch(self, st):
+        try:
+            self._models.emit(ai_vision.list_models(st), "")
+        except Exception as err:
+            self._models.emit([], str(err))
+
+    def _on_models(self, ids, err):
+        if err:
+            return self._status(f"Couldn't load the list: {err}", False)
+        cur = self.cb_model.currentText()
+        self.cb_model.clear()
+        self.cb_model.addItems(ids)
+        self.cb_model.setCurrentText(cur)
+        self._status(f"{len(ids)} vision model{'s' if len(ids) != 1 else ''} available. "
+                     "You can also type any model id.", True)
+
+    def _test(self):
+        st = self._current()
+        self.btn_test.setEnabled(False)
+        self._status(f"Talking to {st.short_model()}…", None)
+        threading.Thread(target=lambda: self._run_test(st), daemon=True).start()
+
+    def _run_test(self, st):
+        try:
+            reply = ai_vision.test_connection(st)
+            self._tested.emit(True, f"Connected · {st.short_model()} answered “{reply}”")
+        except Exception as err:
+            self._tested.emit(False, str(err))
+
+    def _on_tested(self, ok, msg):
+        self.btn_test.setEnabled(True)
+        self._status(msg, ok)
+
+    def _save(self):
+        st = self._current()
+        if st.enabled:
+            ok, why = st.ready()
+            if not ok:
+                return self._status(why, False)
+        try:
+            st.save()
+        except OSError as err:
+            return self._status(f"Couldn't save: {err}", False)
+        self.settings = st
+        self.saved.emit()
+        self.close_panel()
+
+    # ----- motion -----
+    def open_panel(self, st):
+        self.load(st)
+        self.setGeometry(self.parentWidget().rect())
+        self.show()
+        self.raise_()
+        self._animate(1.0, 260)
+
+    def close_panel(self):
+        self._animate(0.0, 200)
+
+    def _animate(self, end, ms):
+        self._anim.stop()
+        self._anim.setStartValue(self._fade)
+        self._anim.setEndValue(end)
+        self._anim.setDuration(ms)
+        self._anim.start()
+
+    def _step(self, v):
+        self._fade = v
+        self._place()
+        self.update()
+        if v <= 0.001 and self._anim.endValue() == 0.0:
+            self.hide()
+
+    def _place(self):
+        m = 18
+        h = self.height() - 2 * m
+        x = self.width() - self.W - m + int((1 - self._fade) * (self.W + 40))
+        self.sheet.setGeometry(x, m, self.W, h)
+
+    def resizeEvent(self, e):
+        self._place()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        clip = QPainterPath()
+        clip.addRoundedRect(QRectF(self.rect()), 30, 30)
+        p.fillPath(clip, rgba(INK, 120 * self._fade))
+        # shadow under the sheet
+        r = QRectF(self.sheet.geometry())
+        p.setPen(Qt.NoPen)
+        for i in range(10, 0, -1):
+            p.setBrush(QColor(0, 0, 0, int(9 * self._fade)))
+            p.drawRoundedRect(r.adjusted(-i * 2, -i * 2 + 10, i * 2, i * 2 + 10), 30 + i * 2, 30 + i * 2)
+
+    def mousePressEvent(self, e):
+        if not self.sheet.geometry().contains(e.position().toPoint()):
+            self.close_panel()
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape:
+            self.close_panel()
+        else:
+            super().keyPressEvent(e)
+
+
+# =====================
 # MAIN WINDOW
 # =====================
 FILE_COL = 0                      # extra first column (source PDF), not exported
@@ -515,7 +927,9 @@ GLOW_BAND = 320                   # height of the animated ambient glow at the t
 
 
 class App(QWidget):
-    parsed = Signal(str, list, list, bool)   # path, row, missing, read_with_ocr
+    parsed = Signal(str, list, list, str)    # path, row, missing, source ("text" | "ocr" | "ai")
+    ai_started = Signal(str)                 # path
+    fallback = Signal(str, str)              # path, why the AI was skipped
     failed = Signal(str, str)                # path, error
     ocr_started = Signal(str)                # path
     batch_done = Signal()
@@ -536,6 +950,9 @@ class App(QWidget):
         self._pending = 0
         self._paths = set()
         self._t0 = time.monotonic()
+        self.ai = ai_vision.AiSettings.load()
+        self._acrylic = False
+        self._backdrop_blur = None
 
         from . import finance_ui                   # imports widgets from this module
         self._fui = finance_ui
@@ -583,6 +1000,8 @@ class App(QWidget):
         self.pages.addWidget(work)
         layout.addWidget(self.pages, 1)
 
+        self.ai_panel = AiPanel(self)
+        self.ai_panel.saved.connect(self._ai_saved)
         self.toast = Toast(self)
         self.grip = QSizeGrip(self)
         self.grip.setFixedSize(18, 18)
@@ -590,11 +1009,15 @@ class App(QWidget):
         self.parsed.connect(self.on_parsed)
         self.failed.connect(self.on_failed)
         self.ocr_started.connect(self.on_ocr_started)
+        self.ai_started.connect(self.on_ai_started)
+        self.fallback.connect(lambda p, why: self.toast.show_message(
+            f"{os.path.basename(p)}: {why} · used local reader", error=True, ms=5500))
         self.batch_done.connect(self.on_batch_done)
 
         glow = QTimer(self)
-        glow.timeout.connect(lambda: self.update(0, 0, self.width(), GLOW_BAND))
-        glow.start(40)
+        glow.timeout.connect(self._tick_backdrop)
+        glow.start(50)
+        self._refresh_chip()
         self._sync_actions()
 
     # ---------- top bar ----------
@@ -765,7 +1188,7 @@ class App(QWidget):
         self.sw_ocr = Switch()
         self.sw_ocr.setChecked(ocr.enabled())
         self.sw_ocr.toggled.connect(self._ocr_toggled)
-        self.lbl_ocr = QLabel("Read scanned PDFs")
+        self.lbl_ocr = QLabel("Scanned PDFs")
         self.lbl_ocr.setFont(font(T_BODY, QFont.Medium))
         ocr_row = QWidget()
         ocr_row.setFixedHeight(FIELD_H)
@@ -782,9 +1205,14 @@ class App(QWidget):
         self.btn_rm.clicked.connect(self.remove_selected)
         self.btn_clear.clicked.connect(self.clear_all)
 
+        self.chip = ReaderChip()
+        self.chip.setToolTip("Choose how PDFs are read: an AI vision model or local OCR")
+        self.chip.clicked.connect(lambda: self.ai_panel.open_panel(self.ai))
+
         row.addLayout(field("LANÇADO POR", self.in_user))
         row.addLayout(field("TIPO OPERAÇÃO (PADRÃO)", self.in_tipo))
-        row.addLayout(field("OCR", ocr_row))
+        row.addLayout(field("READER", self.chip))
+        row.addLayout(field("LOCAL OCR", ocr_row))
         row.addStretch()
         actions = QHBoxLayout()
         actions.setSpacing(10)
@@ -961,18 +1389,52 @@ class App(QWidget):
         self.toast.show_message(f"Reading {len(new)} PDF{'s' if len(new) != 1 else ''}…")
         user, tipo = self.in_user.text().strip(), self.in_tipo.currentText().strip()
         use_ocr = self.sw_ocr.isChecked()
-        threading.Thread(target=self._worker, args=(new, user, tipo, use_ocr), daemon=True).start()
+        ai = dataclasses.replace(self.ai) if self.ai.enabled else None
+        self.drop.busy_title = "AI is reading…" if ai else "Reading PDFs…"
+        threading.Thread(target=self._worker, args=(new, user, tipo, use_ocr, ai), daemon=True).start()
 
-    def _worker(self, files, user, tipo, use_ocr):
+    def _worker(self, files, user, tipo, use_ocr, ai=None):
         for p in files:
             try:
-                row, missing, used = core.extract_invoice(
+                row, missing, source, note = core.extract_invoice_ex(
                     p, user, tipo, dump_dir=paths.logs_dir(), use_ocr=use_ocr,
-                    on_ocr=lambda p=p: self.ocr_started.emit(p))
-                self.parsed.emit(p, row, missing, used)
+                    on_ocr=lambda p=p: self.ocr_started.emit(p),
+                    ai_settings=ai, on_ai=lambda p=p: self.ai_started.emit(p))
+                if note:
+                    self.fallback.emit(p, note)
+                self.parsed.emit(p, row, missing, source)
             except Exception as err:
                 self.failed.emit(p, str(err))
         self.batch_done.emit()
+
+    def on_ai_started(self, path):
+        self.toast.show_message(f"{os.path.basename(path)}: {self.ai.short_model()} is reading the pages…",
+                                ms=8000)
+
+    # ---------- reader settings ----------
+    def _refresh_chip(self):
+        if self.ai.enabled:
+            prov = ai_vision.PROVIDERS.get(self.ai.provider, {}).get("label", "").split(" · ")[0]
+            self.chip.set_state(True, f"AI · {self.ai.short_model()}", prov)
+        else:
+            self.chip.set_state(False, "Text + local OCR", "Tap to use an AI model")
+
+    def _ai_saved(self):
+        self.ai = self.ai_panel.settings
+        self._refresh_chip()
+        self._apply_acrylic()
+        self.toast.show_message("AI reader on · " + self.ai.short_model() if self.ai.enabled
+                                else "Using the local reader")
+
+    def _apply_acrylic(self):
+        want = self.ai.window_acrylic and winfx.supported()
+        if want and not self._acrylic:
+            self._acrylic = winfx.enable_acrylic(self.winId())
+        elif not want and self._acrylic:
+            winfx.disable_acrylic(self.winId())
+            self._acrylic = False
+        self._tick_backdrop()
+        self.update()
 
     def on_ocr_started(self, path):
         self.toast.show_message(f"{os.path.basename(path)}: running OCR, this can take a few seconds…",
@@ -983,16 +1445,20 @@ class App(QWidget):
         if self._pending:
             self.drop.set_busy(True, self._pending)
 
-    def on_parsed(self, path, row, missing, used_ocr=False):
+    def on_parsed(self, path, row, missing, source="text"):
         self._one_done()
+        used_ocr = source == "ocr"
+        used_ai = source == "ai"
         t = self.table
         t.blockSignals(True)
         r = t.rowCount()
         t.insertRow(r)
-        f = QTableWidgetItem(os.path.basename(path) + ("  · OCR" if used_ocr else ""))
+        tag = "  · AI" if used_ai else ("  · OCR" if used_ocr else "")
+        f = QTableWidgetItem(os.path.basename(path) + tag)
         f.setFlags(f.flags() & ~Qt.ItemIsEditable)
-        f.setToolTip(path + ("\nRead with OCR: please double-check the values." if used_ocr else ""))
-        f.setForeground(rgba(CREAM, 150))
+        f.setToolTip(path + ("\nRead with OCR: please double-check the values." if used_ocr else
+                             f"\nRead by {self.ai.model}." if used_ai else ""))
+        f.setForeground(rgba(SAGE, 230) if used_ai else rgba(CREAM, 150))
         f.setData(Qt.UserRole, path)
         t.setItem(r, FILE_COL, f)
         for c, text in enumerate(row):
@@ -1129,6 +1595,7 @@ class App(QWidget):
         if self._shown_once:
             return
         self._shown_once = True
+        self._apply_acrylic()
         self.setWindowOpacity(0.0)
         self._open_anim = QPropertyAnimation(self, b"windowOpacity", self)
         self._open_anim.setDuration(350)
@@ -1138,34 +1605,83 @@ class App(QWidget):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self.grip.move(self.width() - self.grip.width() - 8, self.height() - self.grip.height() - 8)
+        if hasattr(self, "ai_panel") and self.ai_panel.isVisible():
+            self.ai_panel.setGeometry(self.rect())
+        self._tick_backdrop()
 
-    def paintEvent(self, e):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        w, h = self.width(), self.height()
+    # ---------- backdrop: ambient glow, also the source the acrylic panels blur ----------
+    BACKDROP_SCALE = 8          # the glow is soft anyway: render it at 1/8 size, upscale smoothly
+
+    def _render_backdrop(self, w, h):
+        """Glow layer at low resolution. Transparent base when the Windows acrylic is on,
+        so the blurred desktop shows through."""
+        k = self.BACKDROP_SCALE
+        img = QImage(max(1, w // k), max(1, h // k), QImage.Format_ARGB32_Premultiplied)
+        img.fill(rgba(INK, 200) if self._acrylic else INK)
+        p = QPainter(img)
+        p.scale(1 / k, 1 / k)
         t = time.monotonic() - self._t0
-        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
 
-        clip = QPainterPath()
-        clip.addRoundedRect(rect, 30, 30)
-        p.fillPath(clip, INK)
-        p.setClipPath(clip)
-
-        # ambient light behind the glass: slow, soft, never busy
         def glow(cx, cy, radius, color, alpha):
             g = QRadialGradient(cx, cy, radius)
             g.setColorAt(0, rgba(color, alpha))
             g.setColorAt(1, rgba(color, 0))
-            p.fillRect(self.rect(), g)
+            p.fillRect(0, 0, w, h, g)
 
-        glow(w * (0.28 + 0.10 * math.sin(t * 0.5)), 100 + 30 * math.cos(t * 0.4), w * 0.48, FOREST, 235)
-        glow(w * (0.84 + 0.05 * math.cos(t * 0.35)), 90 + 20 * math.sin(t * 0.3), w * 0.24, CREAM, 36)
-        glow(w * 0.96, h * 0.98, w * 0.36, FOREST_DEEP, 210)
-        glow(w * 0.04, h * 0.92, w * 0.24, FOREST, 80)
+        glow(w * (0.26 + 0.08 * math.sin(t * 0.35)), 110 + 30 * math.cos(t * 0.3), w * 0.46, FOREST, 200)
+        glow(w * (0.82 + 0.05 * math.cos(t * 0.25)), 80 + 20 * math.sin(t * 0.22), w * 0.22, CREAM, 18)
+        glow(w * 0.95, h * 0.98, w * 0.34, FOREST_DEEP, 190)
+        glow(w * 0.05, h * 0.9, w * 0.22, FOREST, 70)
+        p.end()
+        return img
+
+    def _tick_backdrop(self):
+        w, h = self.width(), self.height()
+        if w < 10 or h < 10:
+            return
+        self._backdrop = self._render_backdrop(w, h)
+        # acrylic source: shrink again (≈ a 32px blur radius) and let the panels upscale it smoothly
+        self._backdrop_blur = self._backdrop.scaled(max(1, self._backdrop.width() // 4),
+                                                    max(1, self._backdrop.height() // 4),
+                                                    Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        self.update(0, 0, w, GLOW_BAND)
+
+    def _floating_cards(self):
+        cards = []
+        for c in self.findChildren(GlassCard):
+            if c.isVisible() and getattr(c, "floating", False) and c.window() is self \
+                    and not self.ai_panel.isAncestorOf(c):
+                cards.append(QRectF(c.mapTo(self, QPoint(0, 0)), QSize(c.width(), c.height())))
+        return cards
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        clip = QPainterPath()
+        clip.addRoundedRect(rect, 30, 30)
+        p.setClipPath(clip)
+        if getattr(self, "_backdrop", None) is not None:
+            p.setCompositionMode(QPainter.CompositionMode_Source)
+            p.drawImage(QRectF(self.rect()), self._backdrop)
+            p.setCompositionMode(QPainter.CompositionMode_SourceOver)
+        else:
+            p.fillPath(clip, INK)
+
+        # soft, layered drop shadows: the cards float above the backdrop
+        p.setPen(Qt.NoPen)
+        for r in self._floating_cards():
+            if not r.intersects(QRectF(e.rect())):
+                continue
+            for i in range(8, 0, -1):
+                p.setBrush(QColor(0, 0, 0, 7))
+                p.drawRoundedRect(r.adjusted(-i * 1.6, -i * 1.0 + 8, i * 1.6, i * 2.2 + 8),
+                                  R_CARD + i * 1.5, R_CARD + i * 1.5)
 
         p.setClipping(False)
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(rgba(CREAM, 26), 1))
+        p.setPen(QPen(rgba(CREAM, 22), 1))
         p.drawRoundedRect(rect, 30, 30)
 
     # ---------- drag & drop of PDFs ----------

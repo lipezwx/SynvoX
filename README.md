@@ -59,6 +59,29 @@ computer. *Switch space* in the top bar goes back to the welcome screen; Synvox 
 | TIPO OPERAÇÃO | `NF`, `CTE`, `Fatura` detected; otherwise the default chosen in the app |
 | LANÇADO POR / DATA INCLUSÃO | The operator field and today's date |
 
+## AI reader (recommended)
+
+Click the **Reader** chip on the Scan tab to open the *Invoice reader* panel. A vision AI model looks at
+the page images and returns the invoice fields, which is far more accurate than OCR + rules on
+scans, photos and unusual layouts. You can change provider and model at any time.
+
+| Provider | Cost | Setup |
+|---|---|---|
+| **NVIDIA NIM** (default: `qwen/qwen3.5-397b-a17b`) | free key | [build.nvidia.com](https://build.nvidia.com) → sign in → *Get API Key* |
+| **OpenRouter** (`qwen/qwen2.5-vl-72b-instruct:free`…) | free, rate limited | [openrouter.ai](https://openrouter.ai) → *Keys* |
+| **Ollama** (`qwen2.5vl:7b`, `qwen3-vl:8b`…) | free, offline, private | install Ollama, `ollama pull qwen2.5vl:7b` |
+| **Custom** | — | any OpenAI-compatible `/v1` server (LM Studio, vLLM, DashScope, SiliconFlow…) |
+
+DeepSeek's API has no image input, so it can't read PDF pages and isn't listed.
+
+- The model box is editable; ↻ loads the provider's vision models.
+- The AI reading is merged over the PDF's text layer. A checksummed NF-e/CT-e access key always wins,
+  and values that don't parse are dropped.
+- If the AI is unreachable, the local reader (text layer + OCR) takes over, unless you turn that off.
+- Settings are stored in `%LOCALAPPDATA%\Synvox\InvoiceExtractor\ai_settings.json`. The key is kept
+  there in plain text, so set `SYNVOX_AI_KEY` instead if you'd rather not store it.
+- Privacy: with a cloud provider, page images are sent to that provider. Use Ollama to keep everything local.
+
 ## OCR (scanned and image-only PDFs)
 
 Many suppliers send scans or photos saved as PDF. Synvox reads these automatically:
