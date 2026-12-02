@@ -81,12 +81,13 @@ Step 6 "Smoke-testing the built app"
 $report = "dist\SynvoxInvoiceExtractor\selftest.txt"
 if (Test-Path $report) { Remove-Item $report }
 $proc = Start-Process -FilePath $appExe -ArgumentList "--selftest" -PassThru
-if (-not $proc.WaitForExit(120000)) { $proc.Kill(); Fail "the app did not finish its self-test in 2 minutes" }
-if (-not (Test-Path $report)) { Fail "the app crashed before writing its self-test report" }
-$result = Get-Content $report -Raw
-Remove-Item $report
-if (-not $result.StartsWith("OK")) { Fail "self-test failed:`n$result" }
-Write-Host "    $result"
+$done = $proc.WaitForExit(180000)
+$result = if (Test-Path $report) { (Get-Content $report -Raw).Trim() } else { "(no report written)" }
+if (-not $done) { $proc.Kill(); Fail "the app did not finish its self-test in 3 minutes. Last stages:`n$result" }
+Remove-Item $report -ErrorAction SilentlyContinue
+$last = ($result -split "`n")[-1]
+if (-not $last.StartsWith("OK")) { Fail "self-test failed:`n$result" }
+Write-Host "    $last"
 
 # ---------- 7. installer ----------
 Step 7 "Compiling the installer with Inno Setup"

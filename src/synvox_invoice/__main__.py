@@ -11,22 +11,35 @@ from .theme import font
 def selftest():
     """`SynvoxInvoiceExtractor.exe --selftest`: import every module, build the window offscreen,
     write the result to selftest.txt next to the exe (a windowed exe has no console) and exit.
-    The installer build runs this so a broken bundle never ships."""
+    The installer build runs this so a broken bundle never ships. Each stage is written as it
+    starts, so a hang shows where it stopped."""
     import os
     import traceback
-    out = os.path.join(os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False)
-                                                       else __file__)), "selftest.txt")
+    frozen = getattr(sys, "frozen", False)
+    out = os.path.join(os.path.dirname(os.path.abspath(sys.executable if frozen else __file__)), "selftest.txt")
+
+    def log(line):
+        with open(out, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+    open(out, "w").close()
+    code = 1
     try:
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"      # no real window: works on headless CI
+        log("stage imports")
         from . import ai_vision, core, finance, ocr  # noqa: F401
+        log("stage qapp")
         app = QApplication(sys.argv)
+        log("stage window")
         App()
+        log("stage ocr")
+        os.environ.setdefault("SYNVOX_OCR_ENGINE", "rapidocr")   # don't probe external binaries
         engine = ocr.get_engine()
-        msg = f"OK {__version__} ocr={engine.name if engine else 'none'}"
+        log(f"OK {__version__} ocr={engine.name if engine else 'none'}")
         code = 0
+        del app
     except Exception:
-        msg, code = "FAIL\n" + traceback.format_exc(), 1
-    with open(out, "w", encoding="utf-8") as f:
-        f.write(msg)
+        log("FAIL\n" + traceback.format_exc())
     return code
 
 
