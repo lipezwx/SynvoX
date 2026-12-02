@@ -2,6 +2,13 @@
 
 ## 1.4.0 (2026-12-02)
 
+- **Installer rebuilt.** Branded wizard (ink + green artwork, PT-BR first), per-user install without
+  an admin prompt, clean upgrades (closes and restarts a running copy, removes the old bundle), and an
+  uninstaller that asks whether to keep your data. The build pins Python 3.12, stops on the first
+  failing step, and self-tests the bundled exe (`--selftest`) before packaging.
+- **Releases are automatic:** each push to `main` builds the installer; a version without a release is
+  published as `v<version>`.
+
 - **AI invoice reader.** PDF pages go to a vision-language model, which reads them like a person
   (layout, stamps, poor scans) and returns the fields as JSON. Much more accurate than OCR + rules.
   - Switchable providers and models in the new *Invoice reader* panel: **NVIDIA NIM** (free key; default

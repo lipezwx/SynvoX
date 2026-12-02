@@ -8,7 +8,9 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 INK, CREAM = (13, 19, 17), (246, 238, 202)
+INK2, MIST, SAGE, FOREST = (11, 16, 14), (232, 237, 231), (134, 181, 150), (31, 58, 43)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "synvox_invoice", "assets")
+INSTALLER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "installer", "art")
 SS = 4  # supersampling factor for smooth edges
 
 
@@ -76,6 +78,51 @@ def chevron(size=28):
     return im.resize((size, size), Image.LANCZOS)
 
 
+def _glow(im, cx, cy, radius, color, alpha):
+    """Soft radial glow composited onto an RGB image."""
+    from PIL import ImageFilter
+    layer = Image.new("RGBA", im.size, color + (0,))
+    d = ImageDraw.Draw(layer)
+    d.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=color + (alpha,))
+    layer = layer.filter(ImageFilter.GaussianBlur(radius * 0.55))
+    im.paste(layer, (0, 0), layer)
+
+
+def wizard_large(scale=1):
+    """Left panel of the installer's welcome/finish pages: ink, green glow, mark, wordmark, grain."""
+    import random
+    w, h = 164 * scale, 314 * scale
+    im = Image.new("RGB", (w, h), INK2)
+    _glow(im, int(w * 0.2), int(h * 0.12), int(w * 0.9), FOREST, 255)
+    _glow(im, int(w * 1.0), int(h * 0.95), int(w * 0.7), (18, 32, 25), 255)
+    _glow(im, int(w * 0.8), int(h * 0.05), int(w * 0.3), MIST, 22)
+    rnd = random.Random(3)
+    px = im.load()
+    for y in range(h):
+        for x in range(w):
+            n = rnd.randint(-4, 4)
+            r, g, b = px[x, y]
+            px[x, y] = (max(0, r + n), max(0, g + n), max(0, b + n))
+    mark = icon(int(64 * scale), bg=INK2, fg=MIST)
+    im.paste(mark, ((w - mark.width) // 2, int(h * 0.34)), mark)
+    d = ImageDraw.Draw(im)
+    f = find_font(int(22 * scale))
+    d.text((w // 2, int(h * 0.34) + mark.height + int(26 * scale)), "SYNVOX", font=f, fill=MIST, anchor="mm")
+    f2 = find_font(int(9 * scale))
+    d.text((w // 2, int(h * 0.34) + mark.height + int(46 * scale)), "INVOICE EXTRACTOR", font=f2,
+           fill=SAGE, anchor="mm")
+    return im
+
+
+def wizard_small(scale=1):
+    """Top-right badge on the inner installer pages."""
+    s = 58 * scale
+    im = Image.new("RGB", (55 * scale, s), (255, 255, 255))
+    mark = icon(int(50 * scale), bg=INK2, fg=MIST)
+    im.paste(mark, ((im.width - mark.width) // 2, (s - mark.height) // 2), mark)
+    return im
+
+
 SVG = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <rect width="512" height="512" rx="113" fill="#0D1311"/>
   <rect x="36" y="36" width="440" height="440" rx="87" fill="none" stroke="#F6EECA" stroke-width="15"/>
@@ -95,4 +142,8 @@ if __name__ == "__main__":
     chevron().save(os.path.join(OUT, "chevron.png"))
     with open(os.path.join(OUT, "synvox_icon.svg"), "w", encoding="utf-8") as f:
         f.write(SVG)
-    print("assets written to", os.path.abspath(OUT))
+    os.makedirs(INSTALLER, exist_ok=True)
+    for k in (1, 2):                         # 100% and 200% DPI; Inno Setup picks the best match
+        wizard_large(k).save(os.path.join(INSTALLER, f"wizard_large_{k}x.bmp"))
+        wizard_small(k).save(os.path.join(INSTALLER, f"wizard_small_{k}x.bmp"))
+    print("assets written to", os.path.abspath(OUT), "and", os.path.abspath(INSTALLER))

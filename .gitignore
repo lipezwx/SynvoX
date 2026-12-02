@@ -12,3 +12,4 @@ logs/
 installer/Output/
 *.spec.bak
 .DS_Store
+.venv-build/

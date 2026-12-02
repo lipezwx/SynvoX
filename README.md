@@ -144,21 +144,25 @@ Optional: `pip install PyMuPDF` for better text layout on difficult PDFs, and Te
 
 ## Build the installer yourself
 
-**Easiest:** double-click `BUILD-INSTALLER.bat`. It installs Python and Inno Setup with winget if missing, builds the app and opens `installer\Output` with the finished setup `.exe`.
+**Easiest:** double-click `BUILD-INSTALLER.bat`. It installs Python 3.12 and Inno Setup with winget if
+they're missing, builds and self-tests the app, and opens `installer\Output` with the finished setup `.exe`.
 
-Manual route:
-
-Requires Python 3.10+ and [Inno Setup 6](https://jrsoftware.org/isdl.php) (`winget install JRSoftware.InnoSetup`).
+Manual route (Python 3.12 and [Inno Setup 6.3+](https://jrsoftware.org/isdl.php)):
 
 ```powershell
-.\installer\build_installer.ps1 -Version 1.3.0
+.\installer\build_installer.ps1            # add -SkipTests to go faster, -Clean to rebuild the venv
 ```
 
-The script creates a venv, runs the tests, regenerates the brand assets, builds the app with PyInstaller
-(`installer/synvox.spec`) and compiles `installer/synvox.iss`.
-The result is `installer\Output\Synvox-Invoice-Extractor-Setup-1.3.0.exe`.
+Steps: find Python 3.12 → build venv (`.venv-build`) → tests → icons and installer art
+(`scripts/make_assets.py`) → PyInstaller (`installer/synvox.spec`) → **run the bundled exe with
+`--selftest`** → Inno Setup (`installer/synvox.iss`). The version comes from `src/synvox_invoice/__init__.py`.
+Output: `installer\Output\Synvox-Invoice-Extractor-Setup-<version>.exe`.
 
-Pushing a tag such as `v1.3.0` makes the GitHub Actions workflow build the installer and attach it to a release.
+Python 3.13+ won't work yet: RapidOCR/ONNX Runtime don't ship wheels for it.
+
+**Releases:** every push to `main` builds the installer on GitHub Actions (downloadable from the run's
+*Artifacts*). When `__version__` has no release yet, the workflow publishes release `v<version>` with
+the installer attached, so bumping the version is all it takes to ship.
 
 ## Configuration
 
