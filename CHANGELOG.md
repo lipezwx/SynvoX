@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.0 (2026-12-02)
+
+- **Company or personal finance.** A new welcome screen lets you pick a space; each keeps its own book of bills,
+  income and starting balance (local SQLite, `ledger_company.db` / `ledger_personal.db`). *Switch space* in the
+  top bar; the last space used is remembered.
+- **Tabs**: Scan · Bills · Income · Overview, in a glass segmented control. Bills shows a badge with overdue +
+  due-soon count.
+- **Scan → Bills**: scanned invoices become bills to pay in one click (*Add to bills*, with a category), keeping
+  supplier, number, amount, issue and due dates, PO and source PDF. Re-scanning the same bill is detected.
+- **Bills**: add by hand, statuses (Overdue / Due soon / Open / Paid), filter, double-click to mark paid,
+  `Del` to delete.
+- **Income**: log received money with category; *Monthly* entries feed the forecast.
+- **Overview**: balance, this month net, bills to pay, end-of-month forecast, 6-month income vs bills chart,
+  upcoming bills, and an XLSX report (Bills, Income, Summary).
+- A toast on opening a space warns about overdue bills.
+- *Export XLSX* (Contas a Pagar model) is shown in Company mode only.
+- New `finance` module with tests.
+
 ## 1.2.0 (2026-11-23)
 
 - **UI redesign, iOS style**: large title, bigger type everywhere (16 px body, 24 px headings), pill-shaped

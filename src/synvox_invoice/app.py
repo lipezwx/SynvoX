@@ -11,8 +11,8 @@ from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QKeySequence, QL
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication, QComboBox,
                                QFileDialog, QFrame, QGraphicsDropShadowEffect,
                                QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QSizeGrip, QStyledItemDelegate, QTableWidget, QTableWidgetItem,
-                               QVBoxLayout, QWidget)
+                               QSizeGrip, QStackedWidget, QStyledItemDelegate, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
 
 from . import APP_NAME, __version__, core, ocr, paths
 from .theme import (BTN_H, CREAM, CREAM_DIM, CREAM_HI, DANGER, FIELD_H, FOREST, FOREST_DEEP, INK,
@@ -537,19 +537,51 @@ class App(QWidget):
         self._paths = set()
         self._t0 = time.monotonic()
 
+        from . import finance_ui                   # imports widgets from this module
+        self._fui = finance_ui
+        self.mode = None
+        self.ledger = None
+        self._mode_file = os.path.join(paths.data_dir(), "last_mode.txt")
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(40, 22, 40, 26)
         layout.setSpacing(16)
-
         layout.addWidget(self.top_bar())
-        layout.addWidget(self.title_block())
 
+        # page 0: welcome (Company / Personal) · page 1: the workspace for the chosen mode
+        self.pages = QStackedWidget()
+        self.welcome = finance_ui.WelcomePage(self._read_last_mode())
+        self.welcome.chosen.connect(self.open_mode)
+        self.pages.addWidget(self.welcome)
+
+        work = QWidget()
+        wl = QVBoxLayout(work)
+        wl.setContentsMargins(0, 0, 0, 0)
+        wl.setSpacing(16)
+        head = QHBoxLayout()
+        head.addWidget(self.title_block())
+        head.addStretch()
+        self.tabs = finance_ui.Segmented(["Scan", "Bills", "Income", "Overview"])
+        self.tabs.changed.connect(self.show_tab)
+        head.addWidget(self.tabs, 0, Qt.AlignBottom)
+        wl.addLayout(head)
+
+        scan = QWidget()
+        sl = QVBoxLayout(scan)
+        sl.setContentsMargins(0, 0, 0, 0)
+        sl.setSpacing(16)
         self.drop = DropZone()
         self.drop.clicked.connect(self.browse)
-        layout.addWidget(self.drop)
-        layout.addLayout(self.controls())
-        layout.addWidget(self.build_list(), 1)
-        layout.addLayout(self.footer())
+        sl.addWidget(self.drop)
+        sl.addLayout(self.controls())
+        sl.addWidget(self.build_list(), 1)
+        sl.addLayout(self.footer())
+
+        self.tab_stack = QStackedWidget()
+        self.tab_stack.addWidget(scan)
+        wl.addWidget(self.tab_stack, 1)
+        self.pages.addWidget(work)
+        layout.addWidget(self.pages, 1)
 
         self.toast = Toast(self)
         self.grip = QSizeGrip(self)
@@ -581,6 +613,12 @@ class App(QWidget):
         lay.addWidget(version)
         lay.addSpacing(6)
 
+        self.btn_switch = GlassButton("Switch space", height=38, px=14, hpad=20)
+        self.btn_switch.setToolTip("Go back and choose Company or Personal")
+        self.btn_switch.clicked.connect(self.back_to_welcome)
+        self.btn_switch.hide()
+        lay.addWidget(self.btn_switch)
+
         btn_min = GlassButton("—", height=38, px=15, circle=True)
         btn_close = GlassButton("✕", height=38, px=15, circle=True)
         for b in (btn_min, btn_close):
@@ -606,13 +644,96 @@ class App(QWidget):
         hello.setFont(font(T_BODY, QFont.Medium))
         hello.setStyleSheet(f"color: {SOFT.name()};")
 
-        title = QLabel("Invoice Extractor")
-        title.setFont(font(T_LARGE, QFont.Bold))
-        title.setStyleSheet(f"color: {CREAM.name()};")
+        self.title_lbl = QLabel("Invoice Extractor")
+        self.title_lbl.setFont(font(T_LARGE, QFont.Bold))
+        self.title_lbl.setStyleSheet(f"color: {CREAM.name()};")
 
         lay.addWidget(hello)
-        lay.addWidget(title)
+        lay.addWidget(self.title_lbl)
         return box
+
+    # ---------- modes (company / personal) ----------
+    def _read_last_mode(self):
+        try:
+            with open(self._mode_file, encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            return None
+
+    def open_mode(self, mode):
+        from . import finance
+        if self.ledger:
+            self.ledger.close()
+        self.mode = mode
+        self.ledger = finance.Ledger.for_mode(mode, paths.data_dir())
+        try:
+            with open(self._mode_file, "w", encoding="utf-8") as f:
+                f.write(mode)
+        except OSError:
+            pass
+
+        # rebuild the finance tabs for this book (scan tab stays as it is)
+        while self.tab_stack.count() > 1:
+            w = self.tab_stack.widget(1)
+            self.tab_stack.removeWidget(w)
+            w.deleteLater()
+        fui, note = self._fui, self.toast.show_message
+        self.bills_page = fui.BillsPage(self.ledger, mode, note)
+        self.income_page = fui.IncomePage(self.ledger, mode, note)
+        self.overview_page = fui.OverviewPage(self.ledger, mode, note)
+        self.overview_page.go_bills.connect(lambda: self.tabs.set_index(1))
+        self.overview_page.btn_xlsx.clicked.connect(self.export_report)
+        for pg in (self.bills_page, self.income_page, self.overview_page):
+            pg.changed.connect(self._update_badges)
+            self.tab_stack.addWidget(pg)
+
+        self.title_lbl.setText(f"{finance.MODES[mode]} finance")
+        self.in_tipo.clear()
+        self.in_tipo.addItems(TIPOS if mode == "company" else ["Conta", "Boleto", "Fatura", "NF"])
+        self.bill_cat.clear()
+        self.bill_cat.addItems(finance.BILL_CATEGORIES[mode])
+        self.btn_export.setVisible(mode == "company")       # the AP spreadsheet is a company thing
+        self.btn_switch.show()
+        self.pages.setCurrentIndex(1)
+        self._update_badges()
+        s = self.ledger.summary()
+        self.tabs.set_index(3 if (self.ledger.bills() or self.ledger.incomes()) else 0)
+        if s.overdue_count:
+            self.toast.show_message(f"{s.overdue_count} overdue bill"
+                                    f"{'s' if s.overdue_count != 1 else ''} · "
+                                    f"R$ {core.fmt_money(s.overdue_total)}", error=True, ms=5000)
+
+    def back_to_welcome(self):
+        self.btn_switch.hide()
+        self.welcome.set_last(self.mode)
+        self.pages.setCurrentIndex(0)
+
+    def show_tab(self, i):
+        self.tab_stack.setCurrentIndex(i)
+        page = self.tab_stack.currentWidget()
+        if hasattr(page, "refresh") and i:
+            page.refresh()
+
+    def _update_badges(self):
+        if not self.ledger:
+            return
+        s = self.ledger.summary()
+        n = s.overdue_count + s.due_soon_count
+        self.tabs.set_badge(1, f"· {n}" if n else "")
+
+    def export_report(self):
+        default = os.path.join(os.path.dirname(paths.default_export_path()),
+                               f"Synvox_{self.mode}_{datetime.now():%Y-%m}.xlsx")
+        path, _ = QFileDialog.getSaveFileName(self, "Export finance report", default, "Excel (*.xlsx)")
+        if not path:
+            return
+        if not path.lower().endswith(".xlsx"):
+            path += ".xlsx"
+        try:
+            self.ledger.export_xlsx(path, title=f"{self.mode.title()} finance")
+        except PermissionError:
+            return self.toast.show_message("Can't write the file. Is it open in Excel?", error=True)
+        self.toast.show_message(f"Report saved in {os.path.basename(path)}")
 
     # ---------- controls ----------
     def controls(self):
@@ -758,11 +879,21 @@ class App(QWidget):
         left.addWidget(self.summary)
         left.addWidget(self.hint)
 
-        self.btn_export = GlassButton("Export XLSX", kind="primary", height=58, px=18,
+        self.btn_export = GlassButton("Export XLSX", height=58, px=18,
                                       weight=QFont.Bold, hpad=46)
         self.btn_export.clicked.connect(self.export)
+
+        self.bill_cat = QComboBox()
+        self.bill_cat.setFixedSize(190, 58)
+        self.bill_cat.setToolTip("Category for the bills you add from this list")
+        self.btn_to_bills = GlassButton("Add to bills", kind="primary", height=58, px=18,
+                                        weight=QFont.Bold, hpad=40)
+        self.btn_to_bills.setToolTip("Save these invoices as bills to pay, with their due dates")
+        self.btn_to_bills.clicked.connect(self.add_to_bills)
         row.addLayout(left)
         row.addStretch()
+        row.addWidget(self.bill_cat)
+        row.addWidget(self.btn_to_bills)
         row.addWidget(self.btn_export)
         self.refresh_summary()
         return row
@@ -788,6 +919,8 @@ class App(QWidget):
         self.btn_rm.setEnabled(sel)
         self.btn_clear.setEnabled(n > 0)
         self.btn_export.setEnabled(n > 0)
+        if hasattr(self, "btn_to_bills"):
+            self.btn_to_bills.setEnabled(n > 0)
         if hasattr(self, "empty"):
             self.empty.setVisible(n == 0)
 
@@ -803,9 +936,10 @@ class App(QWidget):
         if n:
             self.summary.setText(f"{n} invoice{'s' if n != 1 else ''}  ·  R$ {core.fmt_money(total)}")
             self.summary.setStyleSheet(f"color: {CREAM.name()};")
-            self.hint.setText("Double-click a cell to edit · cells in red need attention")
+            self.hint.setText("Double-click a cell to edit · cells in red need attention · "
+                              "then add them to your bills")
         else:
-            self.summary.setText("Nothing to export yet")
+            self.summary.setText("Nothing scanned yet")
             self.summary.setStyleSheet(f"color: {MUTED.name()};")
             self.hint.setText("Add a PDF to get started")
         self._sync_actions()
@@ -912,6 +1046,39 @@ class App(QWidget):
                  for c in range(len(core.HEADERS))]
                 for r in range(self.table.rowCount())]
 
+    # ---------- scanned invoices -> bills ----------
+    def add_to_bills(self):
+        if not self.ledger:
+            return
+        rows = self.collect_rows()
+        added, dup, done = 0, 0, []
+        for r, row in enumerate(rows):
+            src = self.table.item(r, FILE_COL)
+            try:
+                new = self.ledger.add_bill_from_row(row, category=self.bill_cat.currentText(),
+                                                    source=src.data(Qt.UserRole) if src else "")
+            except ValueError as err:
+                self.table.selectRow(r)
+                self.toast.show_message(f"Row {r + 1} · {err}", error=True, ms=5000)
+                break
+            done.append(r)
+            if new:
+                added += 1
+            else:
+                dup += 1
+        self._drop_paths_of_rows(done)
+        for r in sorted(done, reverse=True):
+            self.table.removeRow(r)
+        self.refresh_summary()
+        self._update_badges()
+        if added or dup:
+            msg = f"{added} bill{'s' if added != 1 else ''} added"
+            if dup:
+                msg += f" · {dup} already in your bills"
+            self.toast.show_message(msg)
+            if not self.table.rowCount():
+                self.tabs.set_index(1)
+
     # ---------- export ----------
     def export(self):
         rows = self.collect_rows()
@@ -1008,7 +1175,7 @@ class App(QWidget):
                 if u.isLocalFile() and u.toLocalFile().lower().endswith(".pdf")]
 
     def dragEnterEvent(self, e):
-        if self._pdfs(e.mimeData()):
+        if self.pages.currentIndex() == 1 and self._pdfs(e.mimeData()):
             e.acceptProposedAction()
             self.drop.set_drag(True)
 
@@ -1018,8 +1185,9 @@ class App(QWidget):
     def dropEvent(self, e):
         self.drop.set_drag(False)
         files = self._pdfs(e.mimeData())
-        if files:
+        if files and self.pages.currentIndex() == 1:
             e.acceptProposedAction()
+            self.tabs.set_index(0)
             self.add_files(files)
 
     # ---------- drag window ----------

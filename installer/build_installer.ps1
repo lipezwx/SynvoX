@@ -3,14 +3,14 @@
 
   Usage (PowerShell, from the repo root):
       .\installer\build_installer.ps1
-      .\installer\build_installer.ps1 -Version 1.2.0
+      .\installer\build_installer.ps1 -Version 1.3.0
       .\installer\build_installer.ps1 -SkipTests      # faster, skips pytest
 
   Requires: Python 3.10+ and Inno Setup 6 (https://jrsoftware.org/isdl.php,
             or: winget install JRSoftware.InnoSetup)
   Output:   installer\Output\Synvox-Invoice-Extractor-Setup-<version>.exe
 #>
-param([string]$Version = "1.2.0", [switch]$SkipTests)
+param([string]$Version = "1.3.0", [switch]$SkipTests)
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 

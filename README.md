@@ -9,7 +9,7 @@
   A desktop app for accounts-payable teams. Reads Brazilian NF-e, CT-e, NFS-e and freight "fatura" PDFs.
 </p>
 
-<p align="center"><a href="https://github.com/lipezwx/SynvoX/releases/latest"><b>⬇️ Download for Windows</b></a> · v1.2.0 · Free · Open source · No account · Works offline</p>
+<p align="center"><a href="https://github.com/lipezwx/SynvoX/releases/latest"><b>⬇️ Download for Windows</b></a> · v1.3.0 · Free · Open source · No account · Works offline</p>
 
 <p align="center">
   <img src="docs/screenshot.png" alt="Synvox Invoice Extractor" width="860">
@@ -17,9 +17,28 @@
 
 ## What it does
 
-> **New in 1.2.0:** a redesigned, iOS-style interface. Large title, bigger text, rounded glass buttons, a single
-> drop zone, an OCR switch and one big **Export XLSX** button. Same data model, same extraction. See the
-> [changelog](CHANGELOG.md).
+> **New in 1.3.0: Synvox is now a finance manager.** Pick **Company** or **Personal** on the welcome screen, scan
+> invoices straight into your **bills**, log your **income**, and see your **balance** and an end-of-month forecast.
+> The invoice extractor you know is still there, in the *Scan* tab. See the [changelog](CHANGELOG.md).
+
+<p align="center">
+  <img src="docs/welcome.png" alt="Welcome screen: Company or Personal finance" width="420">
+  <img src="docs/overview.png" alt="Overview: balance, month, bills to pay, forecast" width="420">
+</p>
+
+### Company or personal
+
+Each space has its own book (bills, income, starting balance), stored locally in SQLite. Nothing leaves your
+computer. *Switch space* in the top bar goes back to the welcome screen; Synvox remembers the last one you used.
+
+| Tab | What it does |
+|---|---|
+| **Scan** | The invoice extractor: drop PDFs, review the table, then **Add to bills** (pick a category) or, in Company mode, **Export XLSX** to the *Contas a Pagar* model. The same bill scanned twice (supplier + number + amount) is skipped. |
+| **Bills** | Everything you owe, with status: *Overdue*, *Due soon* (7 days), *Open*, *Paid*. Add bills by hand, double-click to mark paid, filter by status. The tab shows a badge with how many need attention. |
+| **Income** | Salary, sales, freelance… Mark recurring entries as *Monthly* so they count toward the forecast. |
+| **Overview** | Balance (starting balance + income − bills paid), this month in/out, bills to pay, end-of-month forecast, a 6-month income vs bills chart, what's coming up, and an **Export report XLSX** (Bills, Income, Summary sheets). |
+
+### The invoice scanner
 
 1. **Drop PDFs** (one or many) onto the window, or click to browse. Text PDFs and scanned images both work.
 2. **Extraction** reads each PDF (with **OCR** when it has no text layer) and fills the 13 columns of the *Contas a Pagar* model.
@@ -75,7 +94,7 @@ OCR output is never perfect on poor scans: always review the highlighted cells b
 | **Lançado por / Tipo operação** | Defaults applied to every new row. Both stay editable per cell afterwards. |
 | **OCR switch** | On by default when an OCR engine is available. Off rejects scanned PDFs with a clear message. |
 | **List** | One row per invoice. The *Source PDF* column keeps the file name (full path on hover). |
-| **Bottom bar** | Invoice count and total value, and the **Export XLSX** button. |
+| **Bottom bar** | Invoice count and total value, **Add to bills** (with a category) and, in Company mode, **Export XLSX**. |
 
 *Remove selected*, *Clear all* and *Export XLSX* only light up when they have something to act on.
 The window can be resized by dragging its bottom-right corner.
@@ -83,7 +102,7 @@ The window can be resized by dragging its bottom-right corner.
 ## Install (Windows)
 
 1. Open the [latest release](https://github.com/lipezwx/SynvoX/releases/latest).
-2. Download **`Synvox-Invoice-Extractor-Setup-1.2.0.exe`** and run it.
+2. Download **`Synvox-Invoice-Extractor-Setup-1.3.0.exe`** and run it.
 
 It installs per user by default, adds a Start Menu entry and an optional desktop shortcut, and has a normal
 uninstaller. The installer is not code-signed yet, so Windows SmartScreen may show a warning the first time:
@@ -109,14 +128,14 @@ Manual route:
 Requires Python 3.10+ and [Inno Setup 6](https://jrsoftware.org/isdl.php) (`winget install JRSoftware.InnoSetup`).
 
 ```powershell
-.\installer\build_installer.ps1 -Version 1.2.0
+.\installer\build_installer.ps1 -Version 1.3.0
 ```
 
 The script creates a venv, runs the tests, regenerates the brand assets, builds the app with PyInstaller
 (`installer/synvox.spec`) and compiles `installer/synvox.iss`.
-The result is `installer\Output\Synvox-Invoice-Extractor-Setup-1.2.0.exe`.
+The result is `installer\Output\Synvox-Invoice-Extractor-Setup-1.3.0.exe`.
 
-Pushing a tag such as `v1.2.0` makes the GitHub Actions workflow build the installer and attach it to a release.
+Pushing a tag such as `v1.3.0` makes the GitHub Actions workflow build the installer and attach it to a release.
 
 ## Configuration
 
@@ -125,6 +144,7 @@ Pushing a tag such as `v1.2.0` makes the GitHub Actions workflow build the insta
 | Default *LANÇADO POR* | `SYNVOX_USER` environment variable, else the OS user name (editable in the app) |
 | Raw-text dumps for diagnosing a bad extraction | `%LOCALAPPDATA%\Synvox\InvoiceExtractor\logs` |
 | Default export location | `Documents\Contas_a_Pagar.xlsx` |
+| Finance books (one per space) | `%LOCALAPPDATA%\Synvox\InvoiceExtractor\ledger_company.db`, `ledger_personal.db` |
 
 ## Project layout
 
@@ -132,11 +152,13 @@ Pushing a tag such as `v1.2.0` makes the GitHub Actions workflow build the insta
 src/synvox_invoice/
   core.py        PDF text extraction, field parsing, XLSX export (no GUI code)
   ocr.py         OCR engines (Tesseract, RapidOCR), page rendering, OCR text clean-up
-  app.py         Qt window, glass buttons, drop zone, review table
+  finance.py     ledger: bills, income, balance, forecast, report export (SQLite, no GUI code)
+  app.py         Qt window, glass buttons, drop zone, review table, mode switching
+  finance_ui.py  welcome screen, tab bar, Bills / Income / Overview pages
   theme.py       Synvox design tokens (Ink/Cream tonal ramp), type scale and stylesheet
   paths.py       asset and per-user data locations
   assets/        logo, icon (svg / png / ico), combo-box chevron
-tests/           pytest suite: extraction logic and OCR (builds a scanned PDF on the fly)
+tests/           pytest suite: extraction, OCR (builds a scanned PDF on the fly), finance ledger
 installer/       PyInstaller spec, Inno Setup script, build script
 scripts/         make_assets.py (generates the logo and icons)
 docs/            brand guide, screenshot
