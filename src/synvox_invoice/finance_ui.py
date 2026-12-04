@@ -14,7 +14,8 @@ import os
 import time
 from datetime import date, timedelta
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, QUrl, QVariantAnimation, Signal
+from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer, QUrl,
+                            QVariantAnimation, Signal)
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QKeySequence,
                            QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF, QShortcut)
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QButtonGroup, QComboBox,
@@ -41,6 +42,14 @@ BILL, INCOME = "bill", "income"
 
 def money(v):
     return ("-R$ " if v < 0 else "R$ ") + core.fmt_money(abs(v))
+
+
+def hand(text, px=28, color=None):
+    """A handwritten label: greetings, card titles and empty states, never data."""
+    l = QLabel(text)
+    l.setFont(hand_font(px))
+    l.setStyleSheet(f"color: {(color or CREAM).name()};")
+    return l
 
 
 def caption(text):
@@ -176,45 +185,72 @@ def ease(t):
 # WELCOME · waves
 # =====================
 class WaveField(QWidget):
-    """Slow, layered sea of sine waves behind the welcome screen. Paints only while visible,
-    and never takes the mouse (the window stays draggable through it)."""
+    """Slow, layered sea of sine waves behind every screen. Never takes the mouse (the window stays
+    draggable through it) and only repaints the band the waves can reach.
 
-    # (baseline as a share of height, amplitude px, wavelength px, speed, colour, alpha)
+    Two moods: on the welcome screen the sea fills the lower half (20 fps); in the workspace it
+    is a calm strip along the bottom edge, under the footer (10 fps), so it keeps the look without
+    competing with the numbers."""
+
+    # (baseline: share of height, amplitude px, wavelength px, speed, colour, alpha)
     LAYERS = [
         (0.66, 26, 980, 0.16, FOREST, 120),
         (0.72, 22, 720, -0.22, SAGE, 32),
         (0.79, 18, 560, 0.30, CREAM, 12),
         (0.86, 14, 430, -0.38, SAGE, 24),
     ]
-
-    FRAME_MS = 50         # 20 fps: the motion is slow, more frames only cost CPU
+    # calm strip: (baseline: px above the bottom edge, amplitude, wavelength, speed, colour, alpha)
+    CALM = [
+        (70, 10, 1100, 0.10, FOREST, 150),
+        (52, 9, 820, -0.14, SAGE, 40),
+        (35, 8, 640, 0.18, CREAM, 14),
+        (20, 7, 500, -0.22, SAGE, 32),
+    ]
+    FRAME_MS = 50         # 20 fps on the welcome screen
+    CALM_MS = 100         # 10 fps in the workspace: barely moving, barely costing
 
     def __init__(self, parent):
         super().__init__(parent)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self._t0 = time.monotonic()
+        self.calm = False
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.PreciseTimer)
         self.timer.timeout.connect(self._frame)
 
+    @property
+    def frame_ms(self):
+        return self.CALM_MS if self.calm else self.FRAME_MS
+
+    def set_calm(self, calm):
+        self.calm = calm
+        if self.isVisible():
+            self.timer.start(self.frame_ms)
+        self.update()
+
+    def _layers(self):
+        h = self.height()
+        if self.calm:
+            return [(h - off, amp, ln, sp, c, a) for off, amp, ln, sp, c, a in self.CALM]
+        return [(h * base, amp, ln, sp, c, a) for base, amp, ln, sp, c, a in self.LAYERS]
+
     def _top(self):
         """Highest point any wave can reach: only the band below it is ever repainted."""
-        return int(min(self.height() * base - amp * 1.4 - 2 for base, amp, *_ in self.LAYERS))
+        return int(min(y0 - amp * 1.4 - 2 for y0, amp, *_ in self._layers()))
 
     def _frame(self):
         top = max(0, self._top())
         self.update(0, top, self.width(), self.height() - top)
 
     def showEvent(self, e):
-        self.timer.start(self.FRAME_MS)
+        self.timer.start(self.frame_ms)
         super().showEvent(e)
 
     def hideEvent(self, e):
         self.timer.stop()
         super().hideEvent(e)
 
-    def _wave(self, w, h, base, amp, length, speed, t):
-        y0 = h * base
+    def _wave(self, w, h, y0, amp, length, speed, t):
         step = 10
         k = 2 * math.pi / length
         a, b = t * speed * 2 * math.pi, t * speed * 3.1
@@ -233,12 +269,13 @@ class WaveField(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        clip = QPainterPath()
-        clip.addRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 30, 30)
-        p.setClipPath(clip)          # only the two bottom corners are inside the wave band
+        p.setClipRect(e.rect())      # cheap rectangle clip; the round corners are handled below
         t = time.monotonic() - self._t0
-        for base, amp, length, speed, color, alpha in self.LAYERS:
-            body, crest, top = self._wave(w, h, base, amp, length, speed, t)
+        # 1 px cosmetic pen: Qt's fast line path (a 1.2 px pen goes through the stroker, ~50x slower)
+        crest_pen = QPen(rgba(CREAM, 28 if self.calm else 32), 1)
+        crest_pen.setCosmetic(True)
+        for y0, amp, length, speed, color, alpha in self._layers():
+            body, crest, top = self._wave(w, h, y0, amp, length, speed, t)
             g = QLinearGradient(0, top, 0, h)
             g.setColorAt(0, rgba(color, alpha))
             g.setColorAt(1, rgba(color, alpha * 0.15))
@@ -246,8 +283,22 @@ class WaveField(QWidget):
             p.setBrush(g)
             p.drawPath(body)
             p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(rgba(CREAM, 26), 1.2))
+            p.setPen(crest_pen)
             p.drawPath(crest)
+        # the window has round corners: erase the two bottom ones. A full-window anti-aliased clip
+        # path would cost more than the waves themselves.
+        p.setCompositionMode(QPainter.CompositionMode_DestinationOut)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(0, 0, 0, 255))
+        r = 30
+        for cx, sx in ((0, 1), (w, -1)):
+            corner = QPainterPath()
+            corner.moveTo(cx, h)
+            corner.lineTo(cx, h - r)
+            corner.arcTo(QRectF(cx if sx > 0 else cx - 2 * r, h - 2 * r, 2 * r, 2 * r),
+                         180 if sx > 0 else 0, 90 if sx > 0 else -90)
+            corner.closeSubpath()
+            p.drawPath(corner)
 
 
 class HandwrittenTitle(QWidget):
@@ -634,9 +685,7 @@ class EmptyHint(QWidget):
         lay = QVBoxLayout(self)
         lay.setAlignment(Qt.AlignCenter)
         lay.setSpacing(6)
-        self.title = QLabel()
-        self.title.setFont(font(T_TITLE - 2, QFont.DemiBold))
-        self.title.setStyleSheet(f"color: {css(CREAM, 0.9)};")
+        self.title = hand("", 38, mix(CREAM, SAGE, 0.25))
         self.sub = QLabel()
         self.sub.setFont(font(T_BODY))
         self.sub.setStyleSheet(f"color: {MUTED.name()};")
@@ -676,14 +725,19 @@ def page_header(left_widget, action):
 # NEW ENTRY SHEET
 # =====================
 class EntrySheet(SidePanel):
-    """One place to type a bill or an income by hand.
+    """A centred card (not a side drawer): one place to type a bill or an income by hand.
     Personal books: Bill or Income. Company books: Income only, and only with a document
     attached (company bills come in through Scan, where the PDF is the document)."""
     saved = Signal(str)          # BILL | INCOME
+    W = 540
+    MAX_H = 720
 
     def __init__(self, parent, notify):
         super().__init__(parent)
         self.notify = notify
+        self._fx = QGraphicsOpacityEffect(self.sheet)
+        self._fx.setEnabled(False)
+        self.sheet.setGraphicsEffect(self._fx)
         self.ledger, self.mode, self.kind, self.doc = None, "personal", BILL, ""
 
         outer = QVBoxLayout(self.sheet)
@@ -691,9 +745,7 @@ class EntrySheet(SidePanel):
         outer.setSpacing(12)
 
         head = QHBoxLayout()
-        self.title = QLabel("New entry")
-        self.title.setFont(font(T_TITLE, QFont.Bold))
-        self.title.setStyleSheet(f"color: {CREAM.name()};")
+        self.title = hand("New entry", 42)
         close = GlassButton("✕", height=36, px=14, circle=True)
         close.setToolTip("Close (Esc)")
         close.clicked.connect(self.close_panel)
@@ -731,26 +783,36 @@ class EntrySheet(SidePanel):
         form.addWidget(self.f_name)
         form.addSpacing(4)
 
+        # date and category side by side; the quick dates sit right under the date
         self.c_date = caption("")
-        self.f_date = line_edit("DD/MM/YYYY")
-        drow = QHBoxLayout()
-        drow.setSpacing(8)
-        drow.addWidget(self.f_date, 1)
-        self.chip_a = GlassButton("", height=38, px=14, hpad=14)
-        self.chip_b = GlassButton("", height=38, px=14, hpad=14)
+        self.f_date = line_edit("15, 15/01 or 15/01/2027")
+        self.f_date.setToolTip("15 means the 15th of this month")
+        chips = QHBoxLayout()
+        chips.setSpacing(6)
+        self.chip_a = GlassButton("", height=32, px=13, hpad=12)
+        self.chip_b = GlassButton("", height=32, px=13, hpad=12)
         for c in (self.chip_a, self.chip_b):
             c.setFocusPolicy(Qt.NoFocus)
-            drow.addWidget(c)
+            chips.addWidget(c)
+        chips.addStretch()
         self.chip_a.clicked.connect(lambda: self._chip(0))
         self.chip_b.clicked.connect(lambda: self._chip(1))
-        form.addWidget(self.c_date)
-        form.addLayout(drow)
-        form.addWidget(muted("Tip: type 15 for the 15th of this month, or 15/01 for January 15"))
-        form.addSpacing(4)
-
+        dcol = QVBoxLayout()
+        dcol.setSpacing(7)
+        dcol.addWidget(self.c_date)
+        dcol.addWidget(self.f_date)
+        dcol.addLayout(chips)
         self.f_cat = combo([])
-        form.addWidget(caption("CATEGORY"))
-        form.addWidget(self.f_cat)
+        ccol = QVBoxLayout()
+        ccol.setSpacing(7)
+        ccol.addWidget(caption("CATEGORY"))
+        ccol.addWidget(self.f_cat)
+        ccol.addStretch()
+        two = QHBoxLayout()
+        two.setSpacing(14)
+        two.addLayout(dcol, 1)
+        two.addLayout(ccol, 1)
+        form.addLayout(two)
         form.addSpacing(6)
 
         self.sw = Switch()
@@ -826,6 +888,22 @@ class EntrySheet(SidePanel):
         self.sw.toggled.connect(self._update_preview)
         self.f_cat.currentIndexChanged.connect(self._update_preview)
 
+    # ----- motion: rise into the middle and fade, instead of sliding from the side -----
+    def _place(self):
+        par = self.rect()
+        h = min(self.MAX_H, par.height() - 48)
+        w = min(self.W, par.width() - 48)
+        x = (par.width() - w) // 2
+        y = (par.height() - h) // 2 + int((1 - self._fade) * 36)
+        self.sheet.setGeometry(x, y, w, h)
+
+    def _step(self, v):
+        moving = 0.001 < v < 0.999
+        self._fx.setEnabled(moving)              # off-screen rendering only while it animates
+        if moving:
+            self._fx.setOpacity(v)
+        super()._step(v)
+
     # ----- open -----
     def open_for(self, ledger, mode, kind=BILL):
         self.ledger, self.mode = ledger, mode
@@ -838,12 +916,10 @@ class EntrySheet(SidePanel):
         self.doc_name.setStyleSheet(f"color: {SOFT.name()};")
         if manual:
             self.title.setText("New entry")
-            self.intro.setText("Type it once. It lands in Bills or Income and updates your "
-                               "balance.")
+            self.intro.setText("Something to pay, or money that came in?")
         else:
             self.title.setText("Income with document")
-            self.intro.setText("Company entries need a document behind them. Bills come in "
-                               "through Scan; income needs its receipt or invoice.")
+            self.intro.setText("Company income needs its receipt or invoice attached.")
         for e in (self.f_amount, self.f_name, self.f_notes):
             e.clear()
         self.kind_seg.set_index(0 if kind == BILL else 1, emit=False)
@@ -929,9 +1005,9 @@ class EntrySheet(SidePanel):
                 where = "in Bills as Paid, and comes off your balance today"
             elif v["date"]:
                 st = finance.Bill(0, "", "", 0, None, v["date"], None, "", "", "").status()
-                where = f"in Bills as {st}, due {core.fmt_date(v['date'])}"
+                where = f"in Bills, due {core.fmt_date(v['date'])} ({STATUS_LABEL[st].lower()})"
             else:
-                where = "in Bills as Open, with no due date"
+                where = "in Bills, with no due date"
             self._say(f"{v['name']} · {money(v['amount'])} goes {where}.", SOFT)
         else:
             rep = " Repeats monthly." if v["flag"] else ""
@@ -980,7 +1056,14 @@ def primary_action(mode, tab):
 # =====================
 STATUS_COLOR = {finance.OVERDUE: DANGER, finance.DUE_SOON: CREAM_HI, finance.OPEN: SOFT,
                 finance.PAID: OK_GREEN}
-FILTERS = ["To pay", finance.OVERDUE, finance.DUE_SOON, finance.PAID, "All"]
+# what people read: short everyday words instead of accounting terms
+STATUS_LABEL = {finance.OVERDUE: "Late", finance.DUE_SOON: "Soon", finance.OPEN: "Later",
+                finance.PAID: "Paid"}
+TO_PAY = (finance.OVERDUE, finance.DUE_SOON, finance.OPEN)
+FILTERS = [("To pay", TO_PAY), ("Late", finance.OVERDUE), ("Soon", finance.DUE_SOON),
+           ("Paid", finance.PAID), ("All", None)]
+FILTER_TIPS = ["Everything not paid yet", "Past the due date", "Due in the next 7 days",
+               "Already paid", "Everything"]
 
 
 class BillsPage(QWidget):
@@ -997,16 +1080,24 @@ class BillsPage(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(16)
 
-        self.filter = Segmented(FILTERS, height=46)
+        self.filter = Segmented([f[0] for f in FILTERS], height=46)
+        for b, tip in zip(self.filter.buttons, FILTER_TIPS):
+            b.setToolTip(tip)
         self.filter.changed.connect(lambda *_: self.refresh())
         note = None if self.manual else muted("Company bills come from scanned documents", 14)
         lay.addLayout(page_header(self.filter, note))
 
         inner = QVBoxLayout()
-        self.table = make_table(["STATUS", "SUPPLIER", "NUMBER", "CATEGORY", "AMOUNT", "DUE",
-                                 "PAID ON", "NOTES"],
-                                [130, 260, 110, 140, 140, 120, 120, 170], right=(4,),
-                                center=(0, 2, 5, 6))
+        # Personal: only what you need to decide (status, who, what for, when, how much).
+        # Company keeps the document number and payment date for the books. Amount is always last.
+        if self.manual:
+            self.cols = ["STATUS", "NAME", "CATEGORY", "DUE", "AMOUNT"]
+            self.table = make_table(self.cols, [120, 300, 170, 140, 170], right=(4,),
+                                    center=(0, 3))
+        else:
+            self.cols = ["STATUS", "SUPPLIER", "NUMBER", "CATEGORY", "DUE", "PAID ON", "AMOUNT"]
+            self.table = make_table(self.cols, [120, 280, 120, 150, 130, 130, 160], right=(6,),
+                                    center=(0, 2, 4, 5))
         self.table.itemSelectionChanged.connect(self._sync)
         self.table.itemDoubleClicked.connect(lambda *_: self.toggle_paid())
         sc = QShortcut(QKeySequence.Delete, self.table)
@@ -1042,12 +1133,7 @@ class BillsPage(QWidget):
         self.refresh()
 
     def _status_filter(self):
-        f = FILTERS[max(0, self.filter.index())]
-        if f == "All":
-            return None
-        if f == "To pay":
-            return (finance.OVERDUE, finance.DUE_SOON, finance.OPEN)
-        return f
+        return FILTERS[max(0, self.filter.index())][1]
 
     def refresh(self):
         everything = self.ledger.bills()
@@ -1057,21 +1143,30 @@ class BillsPage(QWidget):
         rows = []
         for b in bills:
             st = b.status()
-            rows.append(([st, b.supplier, b.number, b.category, money(b.amount),
-                          core.fmt_date(b.due), core.fmt_date(b.paid_on), b.notes], b.id,
-                         {0: STATUS_COLOR[st]} if st != finance.PAID else paid_colors, b.source))
+            label = "●  " + STATUS_LABEL[st]
+            due = core.fmt_date(b.due) or "—"
+            if self.manual:
+                vals = [label, b.supplier, b.category, due, money(b.amount)]
+            else:
+                vals = [label, b.supplier, b.number, b.category, due, core.fmt_date(b.paid_on),
+                        money(b.amount)]
+            rows.append((vals, b.id, {0: STATUS_COLOR[st]} if st != finance.PAID else paid_colors,
+                         b.source))
         fill_table(self.table, rows)
+        for r, b in enumerate(bills):                   # notes: on hover, not as a column
+            if b.notes:
+                self.table.item(r, 1).setToolTip(b.notes)
         # counts on the filter pills: the page explains itself
         counts = {s: 0 for s in (finance.OVERDUE, finance.DUE_SOON, finance.OPEN, finance.PAID)}
         for b in everything:
             counts[b.status()] += 1
-        to_pay = counts[finance.OVERDUE] + counts[finance.DUE_SOON] + counts[finance.OPEN]
+        to_pay = sum(counts[s] for s in TO_PAY)
         for i, n in enumerate((to_pay, counts[finance.OVERDUE], counts[finance.DUE_SOON])):
             self.filter.set_badge(i, str(n) if n else "")
 
         n = len(bills)
         total = sum(b.amount for b in bills)
-        self.total.setText(f"{n} bill{'s' if n != 1 else ''}  ·  {money(total)}" if n
+        self.total.setText(f"{money(total)}  ·  {n} bill{'s' if n != 1 else ''}" if n
                            else "Nothing here")
         self.total.setStyleSheet(f"color: {(CREAM if n else MUTED).name()};")
         if not everything:
@@ -1094,10 +1189,9 @@ class BillsPage(QWidget):
         self.btn_del.setVisible(bool(ids))
         self.btn_doc.setVisible(bool(selected_docs(self.table)))
         if ids:
-            self.hint.setText(f"{len(ids)} selected · double-click a bill to switch paid / unpaid"
-                              " · Del deletes")
+            self.hint.setText(f"{len(ids)} selected")
         else:
-            self.hint.setText("Select a bill to mark it paid or delete it")
+            self.hint.setText("Click a bill to pay or delete it · double-click marks it paid")
 
     def set_paid(self, paid):
         ids = selected_ids(self.table)
@@ -1146,12 +1240,15 @@ class IncomePage(QWidget):
         lay.addLayout(page_header(self.context, None))
 
         inner = QVBoxLayout()
-        heads = ["RECEIVED", "SOURCE", "CATEGORY", "AMOUNT", "MONTHLY", "NOTES"]
-        widths = [140, 300, 170, 160, 110, 200]
+        heads = ["DATE", "FROM", "CATEGORY", "MONTHLY"]
+        widths = [140, 300, 170, 120]
         if not self.manual:
             heads.append("DOCUMENT")
-            widths.append(200)
-        self.table = make_table(heads, widths, right=(3,), center=(0, 4))
+            widths.append(220)
+        heads.append("AMOUNT")
+        widths.append(170)
+        self.amount_col = len(heads) - 1
+        self.table = make_table(heads, widths, right=(self.amount_col,), center=(0, 3))
         self.table.itemSelectionChanged.connect(self._sync)
         if not self.manual:
             self.table.itemDoubleClicked.connect(
@@ -1186,22 +1283,26 @@ class IncomePage(QWidget):
 
     def refresh(self):
         items = self.ledger.incomes()
-        green = {3: OK_GREEN}
+        green = {self.amount_col: OK_GREEN}
         rows = []
         for i in items:
-            vals = [core.fmt_date(i.received), i.source, i.category, money(i.amount),
-                    "↻ yes" if i.recurring else "", i.notes]
+            vals = [core.fmt_date(i.received), i.source, i.category, "↻ yes" if i.recurring else ""]
             if not self.manual:
                 vals.append(os.path.basename(i.document) or "—")
+            vals.append(money(i.amount))
             rows.append((vals, i.id, green, i.document))
         fill_table(self.table, rows)
+        for r, i in enumerate(items):
+            if i.notes:
+                self.table.item(r, 1).setToolTip(i.notes)
         today = date.today()
         month = sum(i.amount for i in items if (i.received.year, i.received.month)
                     == (today.year, today.month))
-        rec = sum(1 for i in items if i.recurring)
-        self.context.setText((f"1 monthly source feeds the forecast" if rec == 1 else
-                              f"{rec} monthly sources feed the forecast") if rec else
-                             "Turn on “Repeats every month” for regular income to see a forecast")
+        names = list(dict.fromkeys(i.source for i in items if i.recurring))
+        rec = len(names)
+        self.context.setText((f"{names[0]} repeats every month" if rec == 1 else
+                              f"{rec} incomes repeat every month") if rec else
+                             "Tip: mark your salary as monthly to see what's left at month end")
         self.total.setText(f"This month  ·  {money(month)}" if items else "No income yet")
         self.total.setStyleSheet(f"color: {(CREAM if items else MUTED).name()};")
         self.empty.set("No income yet",
@@ -1217,11 +1318,10 @@ class IncomePage(QWidget):
         self.btn_del.setVisible(bool(n))
         self.btn_doc.setVisible(bool(selected_docs(self.table)))
         if n:
-            self.hint.setText(f"{n} selected · Del deletes"
-                              + ("" if self.manual else " · double-click opens the document"))
+            self.hint.setText(f"{n} selected")
         else:
-            self.hint.setText("Select an entry to delete it" if self.manual else
-                              "Select an entry to open its document or delete it")
+            self.hint.setText("Click an entry to delete it" if self.manual else
+                              "Click an entry to open its document or delete it")
 
     def delete(self):
         ids = selected_ids(self.table)
@@ -1293,54 +1393,215 @@ class StatCard(HoverMixin, GlassCard):
             p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), self.radius, self.radius)
 
 
-class MonthBars(QWidget):
-    """Income vs bills paid, side by side, for the last months."""
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def nice_ceiling(v):
+    """Round an axis top up to a tidy number (4 gridlines then land on round values)."""
+    if v <= 0:
+        return 1.0
+    mag = 10 ** math.floor(math.log10(v))
+    for step in (1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10):
+        if v <= step * mag:
+            return step * mag
+    return 10 * mag
+
+
+def short_money(v):
+    if v >= 1_000_000:
+        return f"{v / 1_000_000:.1f}M".replace(".0M", "M").replace(".", ",")
+    if v >= 1000:
+        return f"{v / 1000:.1f}k".replace(".0k", "k").replace(".", ",")
+    return f"{v:.0f}"
+
+
+def smooth_path(pts, top, bottom):
+    """Catmull-Rom through the points as cubic Béziers. Control points are clamped to the plot,
+    so a curve between two close values never dips below zero."""
+    path = QPainterPath(pts[0])
+    for i in range(len(pts) - 1):
+        p0 = pts[i - 1] if i else pts[i]
+        p1, p2 = pts[i], pts[i + 1]
+        p3 = pts[i + 2] if i + 2 < len(pts) else p2
+        c1 = QPointF(p1.x() + (p2.x() - p0.x()) / 6, p1.y() + (p2.y() - p0.y()) / 6)
+        c2 = QPointF(p2.x() - (p3.x() - p1.x()) / 6, p2.y() - (p3.y() - p1.y()) / 6)
+        for c in (c1, c2):
+            c.setY(min(bottom, max(top, c.y())))
+        path.cubicTo(c1, c2, p2)
+    return path
+
+
+class MoneyChart(QWidget):
+    """Money in vs bills paid, month by month: two smooth areas instead of bars.
+    Hover a month to read its numbers; the current month is marked; the curves grow in."""
+
+    IN, OUT = OK_GREEN, CREAM
 
     def __init__(self):
         super().__init__()
         self.data = []
+        self.hover = -1
+        self.grow = 1.0
         self.setMinimumHeight(220)
+        self.setMouseTracking(True)
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(700)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.valueChanged.connect(lambda v: (setattr(self, "grow", v), self.update()))
 
     def set_data(self, data):
+        changed = data != self.data
         self.data = data
+        if changed:
+            self._anim.stop()
+            self._anim.start()
+        self.update()
+
+    # geometry
+    def _plot(self):
+        return QRectF(self.rect()).adjusted(58, 44, -18, -34)
+
+    def _xs(self, plot):
+        n = len(self.data)
+        if n == 1:
+            return [plot.center().x()]
+        left, width = plot.left() + 22, plot.width() - 44      # room for the edge labels
+        return [left + width * k / (n - 1) for k in range(n)]
+
+    def mouseMoveEvent(self, e):
+        if not self.data:
+            return
+        plot = self._plot()
+        xs = self._xs(plot)
+        x = e.position().x()
+        k = min(range(len(xs)), key=lambda i: abs(xs[i] - x))
+        if k != self.hover:
+            self.hover = k
+            self.update()
+
+    def leaveEvent(self, e):
+        self.hover = -1
         self.update()
 
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        rect = QRectF(self.rect()).adjusted(8, 34, -8, -30)
+        plot = self._plot()
+
+        # legend, top right, in plain words
         p.setFont(font(T_CAPTION, QFont.DemiBold))
-        # legend
-        lx = self.width() - 230
-        for color, label in ((OK_GREEN, "Income"), (CREAM, "Bills paid")):
+        lx = self.width() - 18
+        for color, label in ((self.OUT, "Bills paid"), (self.IN, "Money in")):
+            tw = QFontMetrics(p.font()).horizontalAdvance(label)
+            lx -= tw
+            p.setPen(SOFT)
+            p.drawText(QRectF(lx, 6, tw + 2, 22), Qt.AlignLeft | Qt.AlignVCenter, label)
             p.setPen(Qt.NoPen)
             p.setBrush(color)
-            p.drawRoundedRect(QRectF(lx, 8, 12, 12), 3, 3)
-            p.setPen(SOFT)
-            p.drawText(QRectF(lx + 18, 2, 100, 24), Qt.AlignLeft | Qt.AlignVCenter, label)
-            lx += 110
-        if not self.data:
-            return
-        top = max([max(i, o) for _, i, o in self.data] + [1])
-        if not any(i or o for _, i, o in self.data):
+            p.drawEllipse(QPointF(lx - 10, 17), 4.5, 4.5)
+            lx -= 34
+
+        if not self.data or not any(i or o for _, i, o in self.data):
             p.setPen(MUTED)
             p.setFont(font(T_BODY))
-            p.drawText(rect, Qt.AlignCenter, "Your months appear here as you add income and pay bills")
-        n = len(self.data)
-        slot = rect.width() / n
-        bw = min(26, slot * 0.28)
-        p.setPen(QPen(rgba(CREAM, 22), 1))
-        p.drawLine(QPointF(rect.left(), rect.bottom()), QPointF(rect.right(), rect.bottom()))
-        p.setFont(font(T_CAPTION, QFont.DemiBold))
-        for k, (label, inc, out) in enumerate(self.data):
-            cx = rect.left() + slot * (k + 0.5)
-            for x, v, color in ((cx - bw - 3, inc, OK_GREEN), (cx + 3, out, CREAM)):
-                hgt = rect.height() * v / top
-                p.setPen(Qt.NoPen)
-                p.setBrush(color if v else rgba(CREAM, 20))
-                p.drawRoundedRect(QRectF(x, rect.bottom() - max(hgt, 3), bw, max(hgt, 3)), 6, 6)
+            p.drawText(plot, Qt.AlignCenter | Qt.TextWordWrap,
+                       "Your months show up here as money comes in and bills get paid")
+            return
+
+        top_v = nice_ceiling(max(max(i, o) for _, i, o in self.data) * 1.08)
+        # gridlines + axis values
+        p.setFont(font(12, QFont.Medium))
+        for k in range(5):
+            v = top_v * k / 4
+            y = plot.bottom() - plot.height() * k / 4
+            p.setPen(QPen(rgba(CREAM, 26 if k else 40), 1, Qt.SolidLine if not k else Qt.DotLine))
+            p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
             p.setPen(MUTED)
-            p.drawText(QRectF(cx - slot / 2, rect.bottom() + 6, slot, 22), Qt.AlignCenter, label)
+            p.drawText(QRectF(0, y - 10, plot.left() - 12, 20), Qt.AlignRight | Qt.AlignVCenter,
+                       short_money(v))
+
+        xs = self._xs(plot)
+
+        def y_of(v):
+            return plot.bottom() - plot.height() * (v / top_v) * self.grow
+
+        series = ((self.OUT, [o for _, _, o in self.data], 34, 1.8),
+                  (self.IN, [i for _, i, _ in self.data], 70, 2.6))
+        for color, vals, fill_a, width in series:          # paid underneath, income on top
+            pts = [QPointF(x, y_of(v)) for x, v in zip(xs, vals)]
+            if len(pts) == 1:
+                pts = [QPointF(plot.left(), pts[0].y()), QPointF(plot.right(), pts[0].y())]
+            line = smooth_path(pts, plot.top(), plot.bottom())
+            area = QPainterPath(line)
+            area.lineTo(pts[-1].x(), plot.bottom())
+            area.lineTo(pts[0].x(), plot.bottom())
+            area.closeSubpath()
+            g = QLinearGradient(0, plot.top(), 0, plot.bottom())
+            g.setColorAt(0, rgba(color, fill_a))
+            g.setColorAt(1, rgba(color, 0))
+            p.setPen(Qt.NoPen)
+            p.setBrush(g)
+            p.drawPath(area)
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(color, width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawPath(line)
+
+        # month labels; the current month in full colour
+        p.setFont(font(T_CAPTION, QFont.DemiBold))
+        last = len(self.data) - 1
+        for k, (label, _, _) in enumerate(self.data):
+            mm = int(label.split("/")[0])
+            p.setPen(CREAM if k in (last, self.hover) else MUTED)
+            p.setFont(font(T_CAPTION, QFont.Bold if k == last else QFont.DemiBold))
+            p.drawText(QRectF(xs[k] - 40, plot.bottom() + 8, 80, 20), Qt.AlignCenter,
+                       "This month" if k == last else MONTHS[mm - 1])
+
+        # dots: every month small, the hovered (or current) one with a halo
+        focus = self.hover if self.hover >= 0 else last
+        for color, vals, *_ in series:
+            for k, v in enumerate(vals):
+                c = QPointF(xs[k], y_of(v))
+                p.setPen(Qt.NoPen)
+                if k == focus:
+                    p.setBrush(rgba(color, 55))
+                    p.drawEllipse(c, 10, 10)
+                    p.setBrush(color)
+                    p.drawEllipse(c, 5, 5)
+                else:
+                    p.setBrush(INK)
+                    p.drawEllipse(c, 3.6, 3.6)
+                    p.setPen(QPen(color, 1.6))
+                    p.drawEllipse(c, 3.6, 3.6)
+
+        # the focused month, spelled out
+        label, inc, out = self.data[focus]
+        mm, yy = label.split("/")
+        net = inc - out
+        lines = [(f"{MONTHS[int(mm) - 1]} {yy}", CREAM, QFont.Bold),
+                 (f"In  {money(inc)}", self.IN, QFont.DemiBold),
+                 (f"Paid  {money(out)}", SOFT, QFont.DemiBold),
+                 (("Left  " if net >= 0 else "Short  ") + money(abs(net)),
+                  CREAM if net >= 0 else DANGER, QFont.DemiBold)]
+        fm = QFontMetrics(font(13, QFont.DemiBold))
+        bw = max(fm.horizontalAdvance(t) for t, *_ in lines) + 28
+        bh = 18 * len(lines) + 16
+        bx = xs[focus] + 16 if xs[focus] + 16 + bw < plot.right() else xs[focus] - 16 - bw
+        by = plot.top() + 4
+        if self.hover >= 0:
+            p.setPen(QPen(rgba(CREAM, 50), 1, Qt.DashLine))
+            p.drawLine(QPointF(xs[focus], plot.top()), QPointF(xs[focus], plot.bottom()))
+        box = QRectF(bx, by, bw, bh)
+        p.setPen(QPen(rgba(CREAM, 40), 1))
+        p.setBrush(rgba(INK, 225))
+        p.drawRoundedRect(box, 14, 14)
+        y = by + 8
+        for text, color, weight in lines:
+            p.setFont(font(13, weight))
+            p.setPen(color)
+            p.drawText(QRectF(bx + 14, y, bw - 20, 18), Qt.AlignLeft | Qt.AlignVCenter, text)
+            y += 18
 
 
 class OverviewPage(QWidget):
@@ -1357,10 +1618,10 @@ class OverviewPage(QWidget):
 
         grid = QGridLayout()
         grid.setSpacing(18)
-        self.c_bal = StatCard("Balance")
+        self.c_bal = StatCard("You have now")
         self.c_month = StatCard("This month", link="Income")
-        self.c_open = StatCard("Bills to pay", link="Bills")
-        self.c_proj = StatCard("End of month (forecast)")
+        self.c_open = StatCard("Still to pay", link="Bills")
+        self.c_proj = StatCard("Left at month end")
         self.c_month.clicked.connect(self.go_income.emit)
         self.c_open.clicked.connect(self.go_bills.emit)
         for i, c in enumerate((self.c_bal, self.c_month, self.c_open, self.c_proj)):
@@ -1370,20 +1631,17 @@ class OverviewPage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(18)
         chart_l = QVBoxLayout()
-        t = QLabel("Last 6 months")
-        t.setFont(font(T_BODY, QFont.DemiBold))
-        t.setStyleSheet(f"color: {CREAM.name()};")
-        chart_l.addWidget(t)
-        self.chart = MonthBars()
+        chart_l.setSpacing(0)
+        self.chart = MoneyChart()
+        self.chart_title = hand("Your last 6 months", 30, self.chart.IN)
+        self.chart_title.setParent(self.chart)            # sits over the chart, top left
+        self.chart_title.move(0, -4)
         chart_l.addWidget(self.chart, 1)
         row.addWidget(card(chart_l, (24, 18, 24, 14)), 3)
 
         up_l = QVBoxLayout()
         up_l.setSpacing(8)
-        t2 = QLabel("Coming up")
-        t2.setFont(font(T_BODY, QFont.DemiBold))
-        t2.setStyleSheet(f"color: {CREAM.name()};")
-        up_l.addWidget(t2)
+        up_l.addWidget(hand("Coming up", 30, mix(CREAM, SAGE, 0.25)))
         self.upcoming = QVBoxLayout()
         self.upcoming.setSpacing(6)
         up_l.addLayout(self.upcoming)
@@ -1394,18 +1652,23 @@ class OverviewPage(QWidget):
         row.addWidget(card(up_l, (24, 18, 24, 18)), 2)
         lay.addLayout(row, 1)
 
-        ob = QHBoxLayout()
+        ob = QHBoxLayout()                               # one line, no captions above fields
         ob.setSpacing(12)
-        self.f_open = line_edit("0,00", 180)
+        ob_l = QLabel("Money you started with")
+        ob_l.setFont(font(15, QFont.Medium))
+        ob_l.setStyleSheet(f"color: {SOFT.name()};")
+        self.f_open = line_edit("0,00", 170)
+        self.f_open.setToolTip("What you had before you began tracking in Synvox")
         self.f_open.returnPressed.connect(self.save_opening)
         btn = GlassButton("Save")
         btn.clicked.connect(self.save_opening)
-        self.f_open.setToolTip("What you had before you began tracking")
-        ob.addLayout(field("STARTING BALANCE (R$)", self.f_open))
-        ob.addLayout(field(" ", btn))
+        ob.addWidget(ob_l)
+        ob.addWidget(self.f_open)
+        ob.addWidget(btn)
         ob.addStretch()
-        self.btn_xlsx = GlassButton("Export report XLSX")
-        ob.addLayout(field(" ", self.btn_xlsx))
+        self.btn_xlsx = GlassButton("Export to Excel")
+        self.btn_xlsx.setToolTip("Bills, income and a summary in one .xlsx file")
+        ob.addWidget(self.btn_xlsx)
         lay.addLayout(ob)
         self.refresh()
 
@@ -1429,22 +1692,22 @@ class OverviewPage(QWidget):
     def refresh(self):
         s = self.ledger.summary()
         self.f_open.setText(core.fmt_money(s.opening))
-        self.c_bal.set(money(s.balance), f"{money(s.income)} in  ·  {money(s.paid)} out",
+        self.c_bal.set(money(s.balance), "everything in, minus what you paid",
                        DANGER if s.balance < 0 else CREAM)
         net = s.month_income - s.month_paid
         self.c_month.set(("+" if net >= 0 else "") + money(net),
                          f"{money(s.month_income)} in  ·  {money(s.month_paid)} paid",
                          OK_GREEN if net >= 0 else DANGER)
         if s.overdue_count:
-            sub = f"{s.overdue_count} overdue · {money(s.overdue_total)}"
+            sub = f"{s.overdue_count} late · {money(s.overdue_total)}"
             color = DANGER
         elif s.due_soon_count:
-            sub = f"{s.due_soon_count} due in the next 7 days"
+            sub = f"{s.due_soon_count} due this week"
             color = CREAM_HI
         else:
             sub, color = "Nothing urgent", CREAM
         self.c_open.set(money(s.open_total), sub, color)
-        self.c_proj.set(money(s.projected), "after bills due this month + expected income",
+        self.c_proj.set(money(s.projected), "if you pay this month's bills",
                         DANGER if s.projected < 0 else CREAM)
         self.chart.set_data(self.ledger.monthly(6))
 

@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication,
 from . import APP_NAME, __version__, ai_vision, core, ocr, paths, winfx
 from .theme import (BTN_H, CREAM, CREAM_DIM, CREAM_HI, DANGER, FIELD_H, FOREST, FOREST_DEEP, INK,
                     MUTED, R_CARD, SAGE, SOFT, STYLE, SURFACE, T_BODY, T_CAPTION, T_LARGE, T_TITLE, css,
-                    font, mix, rgba)
+                    font, hand_font, mix, rgba)
 
 TIPOS = ["NF", "CTE", "Serviço", "Fatura"]
 
@@ -1100,14 +1100,15 @@ class App(QWidget):
     def title_block(self):
         box = QWidget()
         lay = QVBoxLayout(box)
-        lay.setContentsMargins(2, 6, 0, 0)
+        lay.setContentsMargins(2, 0, 0, 0)
         lay.setSpacing(0)
 
         hour = datetime.now().hour
         greeting = ("Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening")
-        hello = QLabel(greeting)
-        hello.setFont(font(T_BODY, QFont.Medium))
-        hello.setStyleSheet(f"color: {SOFT.name()};")
+        hello = QLabel(greeting)                       # handwritten, like the welcome screen
+        hello.setFont(hand_font(30))
+        hello.setStyleSheet(f"color: {mix(SOFT, SAGE, 0.45).name()};")
+        hello.setFixedHeight(32)
 
         self.title_lbl = QLabel("Invoice Extractor")
         self.title_lbl.setFont(font(T_LARGE, QFont.Bold))
@@ -1168,7 +1169,7 @@ class App(QWidget):
         self.box_user.setVisible(mode == "company")
         self.box_tipo.setVisible(mode == "company")
         self.btn_switch.show()
-        self.waves.hide()
+        self.waves.set_calm(True)                      # the sea stays, as a calm strip
         self.pages.setCurrentIndex(1)
         self._tick_backdrop()
         self._update_badges()
@@ -1223,7 +1224,7 @@ class App(QWidget):
         self.btn_switch.hide()
         self.welcome.last_mode = self.mode
         self.pages.setCurrentIndex(0)
-        self.waves.show()
+        self.waves.set_calm(False)
         self.welcome.play()
 
     def show_tab(self, i):
@@ -1741,7 +1742,7 @@ class App(QWidget):
             else:
                 self._glow.start(self.GLOW_MS if self.isActiveWindow() else self.GLOW_IDLE_MS)
                 if self.waves.isVisible() and not self.waves.timer.isActive():
-                    self.waves.timer.start(self.waves.FRAME_MS)
+                    self.waves.timer.start(self.waves.frame_ms)
         super().changeEvent(e)
 
     def _render_backdrop(self, w, h):

@@ -20,6 +20,19 @@
   - Empty lists say what to do next; Overview tiles open their tab.
   - Personal Scan hides the AP-only fields (*Lançado por*, *Tipo operação*).
 - Books from 1.4 are upgraded in place (new `document` column on incomes).
+- **Waves and handwriting everywhere.** After the welcome screen the sea stays as a calm strip along the
+  bottom edge (10 fps, only its band repaints); the greeting, card titles, empty states and the New entry
+  title are handwritten.
+- **New entry is a centred card** that rises and fades in, with date and category side by side, so it fits
+  without scrolling.
+- **Simpler words and tables.** Overview tiles read *You have now*, *This month*, *Still to pay*, *Left at
+  month end*; bill statuses are *Late*, *Soon*, *Later*, *Paid*; Personal tables drop the columns people
+  rarely need (notes move to a hover), the amount is always the last column, and the starting balance is
+  one line.
+- **New Overview chart.** Two smooth areas, money in over bills paid, on a rounded scale with month names;
+  the current month is spelled out (in, paid, left) and hovering any month shows its numbers. It grows in
+  when the data changes and says what to do when there is nothing to show yet.
+- Wave crests use Qt's fast 1 px line path (≈50× cheaper than the 1.2 px stroke).
 - **Python 3.15.** Runs and is tested on Python 3.10 to 3.15 (CI: 3.10, 3.14, 3.15, plus Windows), and the
   installer is now built with 3.15. ONNX Runtime has no 3.15 wheels, so RapidOCR is only installed on 3.14
   and older; a new **Windows OCR** engine (Windows.Media.Ocr, built into Windows 10/11) takes over as the

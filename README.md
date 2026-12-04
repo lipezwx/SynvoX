@@ -22,7 +22,8 @@ Pick **Company** or **Personal** on the welcome screen. Scan invoices straight i
 **income**, and see your **balance** with an end-of-month forecast. The invoice extractor is still there, in the
 *Scan* tab.
 
-> **New in 1.5.0:** a handwritten welcome over animated waves, a simpler layout (one main button per screen,
+> **New in 1.5.0:** a handwritten welcome over animated waves that stay with you as a calm strip on every
+> screen, a new money-in vs bills-paid chart, a simpler layout (one main button per screen,
 > always top right), and **＋ New** to type bills and income by hand in Personal finance. Company books stay
 > document-only. See the [changelog](CHANGELOG.md).
 
@@ -40,8 +41,8 @@ computer. *Switch space* in the top bar goes back to the welcome screen; Synvox 
 
 | Tab | What it does |
 |---|---|
-| **Overview** | Where you stand: balance (starting balance + income − bills paid), this month in/out, bills to pay, end-of-month forecast, a 6-month chart, what's coming up, and **Export report XLSX**. The *This month* and *Bills to pay* tiles open their tabs. |
-| **Bills** | What you owe, with status: *Overdue*, *Due soon* (7 days), *Open*, *Paid*. Filter pills show a count each. Select a bill and only the actions that apply appear (*Mark paid*, *Mark unpaid*, *Open document*, *Delete*). Double-click switches paid / unpaid. |
+| **Overview** | Where you stand, in plain words: *You have now*, *This month*, *Still to pay* and *Left at month end*. A smooth chart compares money in with bills paid over the last 6 months (hover a month for its numbers), plus what's coming up and **Export to Excel**. The *This month* and *Still to pay* tiles open their tabs. |
+| **Bills** | What you owe, with a status in everyday words: *Late*, *Soon* (next 7 days), *Later*, *Paid*. Filter pills show a count each. Personal shows only status, name, category, due date and amount (notes on hover); Company adds the document number and payment date. Select a bill and only the actions that apply appear (*Mark paid*, *Mark unpaid*, *Open document*, *Delete*). Double-click switches paid / unpaid. |
 | **Income** | What came in. Turn on *Repeats every month* for salary and other regular income so it counts toward the forecast. |
 | **Scan** | The invoice extractor: drop PDFs, review the table, then **Add to bills** (pick a category) or, in Company mode, **Export XLSX** to the *Contas a Pagar* model. The same bill scanned twice (supplier + number + amount) is skipped. |
 
@@ -52,7 +53,7 @@ computer. *Switch space* in the top bar goes back to the welcome screen; Synvox 
 | Bills | **＋ New bill** (typed by hand) or Scan | Scan only: the PDF is the document |
 | Income | **＋ New income** (typed by hand) | **＋ Income with document**: the receipt or invoice must be attached, and *Open document* brings it back later |
 
-The **New entry** sheet asks for the amount first, then who / where from, the date and a category. Dates are
+The **New entry** card opens in the middle of the window and asks for the amount first, then who / where from, the date and a category. Dates are
 forgiving: `15` means the 15th of this month, `15/01` January 15, and *Today*, *In 7 days* or *Yesterday* are one
 click. A sentence at the bottom says what will happen before you press *Add* (for example
 "Enel · R$ 212,40 goes in Bills as Due soon, due 09/12/2026").
