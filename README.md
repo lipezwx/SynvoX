@@ -5,33 +5,32 @@
 <h1 align="center">Synvox Invoice Extractor</h1>
 
 <p align="center">
-  Drop invoice PDFs, review what was read, export to a fixed Excel model.<br>
-  A desktop app for accounts-payable teams. Reads Brazilian NF-e, CT-e, NFS-e and freight "fatura" PDFs.
+  Bills, income and balance for your company or your own pocket, with an invoice scanner built in.<br>
+  Scan Brazilian NF-e, CT-e, NFS-e and freight "fatura" PDFs into bills, or type them by hand (Personal),
+  and export to Excel.
 </p>
 
 <p align="center"><a href="https://github.com/lipezwx/SynvoX/releases/latest"><b>⬇️ Download for Windows</b></a> · v1.5.0 · Free · Open source · No account · Works offline</p>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Synvox Invoice Extractor" width="860">
+  <img src="docs/overview.png" alt="Synvox: Overview with balance, this month, bills to pay and forecast" width="860">
 </p>
 
 ## What it does
 
-> **New in 1.5.0:** a handwritten welcome on a slow animated sea, a simpler layout (one main button per screen,
+Pick **Company** or **Personal** on the welcome screen. Scan invoices straight into your **bills**, log your
+**income**, and see your **balance** with an end-of-month forecast. The invoice extractor is still there, in the
+*Scan* tab.
+
+> **New in 1.5.0:** a handwritten welcome over animated waves, a simpler layout (one main button per screen,
 > always top right), and **＋ New** to type bills and income by hand in Personal finance. Company books stay
 > document-only. See the [changelog](CHANGELOG.md).
->
-> **Since 1.3.0: Synvox is a finance manager.** Pick **Company** or **Personal** on the welcome screen, scan
-> invoices straight into your **bills**, log your **income**, and see your **balance** and an end-of-month forecast.
-> The invoice extractor you know is still there, in the *Scan* tab. See the [changelog](CHANGELOG.md).
 
 <p align="center">
-  <img src="docs/welcome.png" alt="Welcome screen: handwritten greeting over animated waves, Company or Personal" width="420">
-  <img src="docs/overview.png" alt="Overview: balance, month, bills to pay, forecast" width="420">
-</p>
 <p align="center">
-  <img src="docs/new-entry.png" alt="New entry sheet: type a bill or an income by hand" width="420">
-  <img src="docs/bills.png" alt="Bills with filter pills and counts" width="420">
+  <img src="docs/welcome.png" alt="Welcome screen: handwritten greeting over animated waves, Company or Personal" width="280">
+  <img src="docs/new-entry.png" alt="New entry sheet: type a bill or an income by hand" width="280">
+  <img src="docs/bills.png" alt="Bills with filter pills and counts" width="280">
 </p>
 
 ### Company or personal
@@ -68,6 +67,10 @@ click. A sentence at the bottom says what will happen before you press *Add* (fo
   `Enter` saves it, `Esc` closes any panel, `Del` deletes the selection.
 
 ### The invoice scanner
+
+<p align="center">
+  <img src="docs/screenshot.png" alt="Scan tab: drop PDFs and review what was read" width="700">
+</p>
 
 1. **Drop PDFs** (one or many) onto the window, or click to browse. Text PDFs and scanned images both work.
 2. **Extraction** reads each PDF (with **OCR** when it has no text layer) and fills the 13 columns of the *Contas a Pagar* model.
@@ -154,7 +157,7 @@ The window can be resized by dragging its bottom-right corner.
 ## Install (Windows)
 
 1. Open the [latest release](https://github.com/lipezwx/SynvoX/releases/latest).
-2. Download **`Synvox-Invoice-Extractor-Setup-1.3.0.exe`** and run it.
+2. Download **`Synvox-Invoice-Extractor-Setup-1.5.0.exe`** and run it.
 
 It installs per user by default, adds a Start Menu entry and an optional desktop shortcut, and has a normal
 uninstaller. The installer is not code-signed yet, so Windows SmartScreen may show a warning the first time:
@@ -163,6 +166,8 @@ choose **More info → Run anyway**.
 ## Run from source
 
 ```bash
+git clone https://github.com/lipezwx/SynvoX.git
+cd SynvoX
 python -m venv .venv
 .venv\Scripts\activate          # Windows   (source .venv/bin/activate on Linux/macOS)
 pip install -r requirements.txt
@@ -214,10 +219,11 @@ src/synvox_invoice/
   theme.py       Synvox design tokens (Ink/Cream tonal ramp), type scale and stylesheet
   paths.py       asset and per-user data locations
   assets/        logo, icon (svg / png / ico), combo-box chevron, Caveat handwriting font (SIL OFL)
-tests/           pytest suite: extraction, OCR (builds a scanned PDF on the fly), finance ledger
+tests/           pytest suite: extraction, OCR (builds a scanned PDF on the fly), AI reader, finance ledger,
+                 New entry sheet end to end (headless Qt)
 installer/       PyInstaller spec, Inno Setup script, build script
 scripts/         make_assets.py (generates the logo and icons)
-docs/            brand guide, screenshot
+docs/            brand guide, screenshots
 ```
 
 ## Develop
@@ -230,8 +236,12 @@ python scripts/make_assets.py   # after changing the logo
 
 ## Brand
 
-Two-colour identity, ink `#0D1311` and cream `#F6EECA`, with every neutral derived from those two. iOS-style type, pills and glass. See [docs/BRAND.md](docs/BRAND.md).
+Monochrome with a subtle green: ink `#0B100E` canvas, mist `#E8EDE7` for text and the primary button, and one
+sage accent `#86B596` for focus, "on" states and live AI. Every neutral is a mix of ink and mist. iOS-style type,
+pills and floating acrylic glass; the welcome greeting is handwritten in
+[Caveat](https://github.com/googlefonts/caveat) (SIL Open Font License, bundled). See [docs/BRAND.md](docs/BRAND.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The bundled Caveat font is under the SIL Open Font License 1.1
+(`src/synvox_invoice/assets/Caveat-OFL.txt`).
