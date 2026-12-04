@@ -20,6 +20,9 @@
   - Empty lists say what to do next; Overview tiles open their tab.
   - Personal Scan hides the AP-only fields (*Lançado por*, *Tipo operação*).
 - Books from 1.4 are upgraded in place (new `document` column on incomes).
+- **Fix: the installed app didn't start** ("attempted relative import with no known parent package").
+  PyInstaller runs `__main__.py` as a plain script, so it now uses absolute imports only; a new test runs it
+  both as a script and as a module so this can't come back unnoticed.
 - **Waves and handwriting everywhere.** After the welcome screen the sea stays as a calm strip along the
   bottom edge (10 fps, only its band repaints); the greeting, card titles, empty states and the New entry
   title are handwritten.

@@ -1,11 +1,20 @@
+"""Entry point. Runs three ways:
+    python -m synvox_invoice          (from an install, or with src/ on the path)
+    python src/synvox_invoice/__main__.py
+    SynvoxInvoiceExtractor.exe        (PyInstaller runs this file as a plain script)
+The last two have no parent package, so this file must only use absolute imports."""
+import os
 import sys
 
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QApplication
+if not __package__:                      # run as a script: make the package importable
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from . import APP_NAME, ORG_NAME, __version__, paths
-from .app import App
-from .theme import font
+from PySide6.QtGui import QIcon  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from synvox_invoice import APP_NAME, ORG_NAME, __version__, paths  # noqa: E402
+from synvox_invoice.app import App  # noqa: E402
+from synvox_invoice.theme import font  # noqa: E402
 
 
 def selftest():
@@ -13,7 +22,6 @@ def selftest():
     write the result to selftest.txt next to the exe (a windowed exe has no console) and exit.
     The installer build runs this so a broken bundle never ships. Each stage is written as it
     starts, so a hang shows where it stopped."""
-    import os
     import traceback
     frozen = getattr(sys, "frozen", False)
     out = os.path.join(os.path.dirname(os.path.abspath(sys.executable if frozen else __file__)), "selftest.txt")
@@ -27,7 +35,7 @@ def selftest():
     try:
         os.environ["QT_QPA_PLATFORM"] = "offscreen"      # no real window: works on headless CI
         log("stage imports")
-        from . import ai_vision, core, finance, ocr  # noqa: F401
+        from synvox_invoice import ai_vision, core, finance, finance_ui, ocr  # noqa: F401
         log("stage qapp")
         app = QApplication(sys.argv)
         log("stage window")
