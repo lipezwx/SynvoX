@@ -131,7 +131,8 @@ def glass_edge(rect, h, width=1.0, top=90, bottom=24):
 
 
 class GlassButton(HoverMixin, QPushButton):
-    """Pill button. kind='glass' is translucent, kind='primary' is solid cream with a soft glow."""
+    """Pill button. kind='glass' is translucent, kind='primary' is solid cream with a soft glow,
+    kind='danger' is a terracotta wash (used only while a delete waits for its confirmation)."""
 
     def __init__(self, text="", kind="glass", height=BTN_H, px=T_BODY, weight=QFont.DemiBold,
                  hpad=26, circle=False):
@@ -208,6 +209,11 @@ class GlassButton(HoverMixin, QPushButton):
             p.setBrush(sheen)
             p.drawRoundedRect(rect, r, r)
             text_color = INK
+        elif self.kind == "danger":                         # a destructive step waiting for a 2nd click
+            p.setBrush(rgba(DANGER, 70 + 50 * h))
+            p.setPen(QPen(rgba(DANGER, 220), 1.2))
+            p.drawRoundedRect(rect, r, r)
+            text_color = CREAM_HI
         else:
             p.setBrush(glass_fill(rect, h))
             p.setPen(glass_edge(rect, h))
@@ -633,19 +639,86 @@ class Sheet(GlassCard):
         p.drawRoundedRect(rect, self.radius, self.radius)
 
 
-class AiPanel(QWidget):
-    """Overlay: dimmed scrim + a floating acrylic sheet sliding in from the right."""
-    saved = Signal()
-    _tested = Signal(bool, str)
-    _models = Signal(list, str)
-
+class SidePanel(QWidget):
+    """Overlay: dimmed scrim + a floating acrylic sheet sliding in from the right.
+    Every panel in the app (reader settings, new entry) moves and closes the same way:
+    Esc or a click on the dimmed area closes it."""
     W = 460
+    closed = Signal()
 
     def __init__(self, parent):
         super().__init__(parent)
         self.hide()
         self._fade = 0.0
         self.sheet = Sheet(self)
+        self._anim = QVariantAnimation(self)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.valueChanged.connect(self._step)
+
+    def show_panel(self):
+        self.setGeometry(self.parentWidget().rect())
+        self.show()
+        self.raise_()
+        self._animate(1.0, 260)
+
+    def close_panel(self):
+        self._animate(0.0, 200)
+
+    def _animate(self, end, ms):
+        self._anim.stop()
+        self._anim.setStartValue(self._fade)
+        self._anim.setEndValue(end)
+        self._anim.setDuration(ms)
+        self._anim.start()
+
+    def _step(self, v):
+        self._fade = v
+        self._place()
+        self.update()
+        if v <= 0.001 and self._anim.endValue() == 0.0:
+            self.hide()
+            self.closed.emit()
+
+    def _place(self):
+        m = 18
+        h = self.height() - 2 * m
+        x = self.width() - self.W - m + int((1 - self._fade) * (self.W + 40))
+        self.sheet.setGeometry(x, m, self.W, h)
+
+    def resizeEvent(self, e):
+        self._place()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        clip = QPainterPath()
+        clip.addRoundedRect(QRectF(self.rect()), 30, 30)
+        p.fillPath(clip, rgba(INK, 120 * self._fade))
+        # shadow under the sheet
+        r = QRectF(self.sheet.geometry())
+        p.setPen(Qt.NoPen)
+        for i in range(10, 0, -1):
+            p.setBrush(QColor(0, 0, 0, int(9 * self._fade)))
+            p.drawRoundedRect(r.adjusted(-i * 2, -i * 2 + 10, i * 2, i * 2 + 10), 30 + i * 2, 30 + i * 2)
+
+    def mousePressEvent(self, e):
+        if not self.sheet.geometry().contains(e.position().toPoint()):
+            self.close_panel()
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key_Escape:
+            self.close_panel()
+        else:
+            super().keyPressEvent(e)
+
+
+class AiPanel(SidePanel):
+    saved = Signal()
+    _tested = Signal(bool, str)
+    _models = Signal(list, str)
+
+    def __init__(self, parent):
+        super().__init__(parent)
         lay = QVBoxLayout(self.sheet)
         lay.setContentsMargins(30, 26, 30, 26)
         lay.setSpacing(12)
@@ -747,10 +820,6 @@ class AiPanel(QWidget):
         self._models.connect(self._on_models)
         self._keys = {}
         self._prev_provider = None
-
-        self._anim = QVariantAnimation(self)
-        self._anim.setEasingCurve(QEasingCurve.OutCubic)
-        self._anim.valueChanged.connect(self._step)
 
     # ----- data -----
     def load(self, st):
@@ -860,62 +929,9 @@ class AiPanel(QWidget):
         self.saved.emit()
         self.close_panel()
 
-    # ----- motion -----
     def open_panel(self, st):
         self.load(st)
-        self.setGeometry(self.parentWidget().rect())
-        self.show()
-        self.raise_()
-        self._animate(1.0, 260)
-
-    def close_panel(self):
-        self._animate(0.0, 200)
-
-    def _animate(self, end, ms):
-        self._anim.stop()
-        self._anim.setStartValue(self._fade)
-        self._anim.setEndValue(end)
-        self._anim.setDuration(ms)
-        self._anim.start()
-
-    def _step(self, v):
-        self._fade = v
-        self._place()
-        self.update()
-        if v <= 0.001 and self._anim.endValue() == 0.0:
-            self.hide()
-
-    def _place(self):
-        m = 18
-        h = self.height() - 2 * m
-        x = self.width() - self.W - m + int((1 - self._fade) * (self.W + 40))
-        self.sheet.setGeometry(x, m, self.W, h)
-
-    def resizeEvent(self, e):
-        self._place()
-
-    def paintEvent(self, e):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        clip = QPainterPath()
-        clip.addRoundedRect(QRectF(self.rect()), 30, 30)
-        p.fillPath(clip, rgba(INK, 120 * self._fade))
-        # shadow under the sheet
-        r = QRectF(self.sheet.geometry())
-        p.setPen(Qt.NoPen)
-        for i in range(10, 0, -1):
-            p.setBrush(QColor(0, 0, 0, int(9 * self._fade)))
-            p.drawRoundedRect(r.adjusted(-i * 2, -i * 2 + 10, i * 2, i * 2 + 10), 30 + i * 2, 30 + i * 2)
-
-    def mousePressEvent(self, e):
-        if not self.sheet.geometry().contains(e.position().toPoint()):
-            self.close_panel()
-
-    def keyPressEvent(self, e):
-        if e.key() == Qt.Key_Escape:
-            self.close_panel()
-        else:
-            super().keyPressEvent(e)
+        self.show_panel()
 
 
 # =====================
@@ -958,6 +974,7 @@ class App(QWidget):
         self._fui = finance_ui
         self.mode = None
         self.ledger = None
+        self._act = None
         self._mode_file = os.path.join(paths.data_dir(), "last_mode.txt")
 
         layout = QVBoxLayout(self)
@@ -976,14 +993,20 @@ class App(QWidget):
         wl.setContentsMargins(0, 0, 0, 0)
         wl.setSpacing(16)
         head = QHBoxLayout()
+        head.setSpacing(14)
         head.addWidget(self.title_block())
         head.addStretch()
-        self.tabs = finance_ui.Segmented(["Scan", "Bills", "Income", "Overview"])
+        self.btn_new = GlassButton("＋  New", kind="primary", height=52, hpad=28)
+        self.btn_new.clicked.connect(self._primary)
+        head.addWidget(self.btn_new, 0, Qt.AlignBottom)
+        self.tabs = finance_ui.Segmented(finance_ui.TAB_LABELS)
+        for i, b in enumerate(self.tabs.buttons):
+            b.setToolTip(f"Ctrl+{i + 1}")
         self.tabs.changed.connect(self.show_tab)
         head.addWidget(self.tabs, 0, Qt.AlignBottom)
         wl.addLayout(head)
 
-        scan = QWidget()
+        scan = self.scan_page = QWidget()
         sl = QVBoxLayout(scan)
         sl.setContentsMargins(0, 0, 0, 0)
         sl.setSpacing(16)
@@ -1003,6 +1026,18 @@ class App(QWidget):
         self.ai_panel = AiPanel(self)
         self.ai_panel.saved.connect(self._ai_saved)
         self.toast = Toast(self)
+        self.entry = finance_ui.EntrySheet(self, self.toast.show_message)
+        self.entry.saved.connect(self._entry_saved)
+
+        # the sea behind the welcome screen: under every other child, full window
+        self.waves = finance_ui.WaveField(self)
+        self.waves.lower()
+
+        for i in range(4):
+            sc = QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self)
+            sc.activated.connect(lambda i=i: self.pages.currentIndex() == 1 and self.tabs.set_index(i))
+        sc = QShortcut(QKeySequence.New, self)
+        sc.activated.connect(self._shortcut_new)
         self.grip = QSizeGrip(self)
         self.grip.setFixedSize(18, 18)
         self.grip.setStyleSheet("background: transparent;")
@@ -1095,46 +1130,98 @@ class App(QWidget):
         except OSError:
             pass
 
-        # rebuild the finance tabs for this book (scan tab stays as it is)
-        while self.tab_stack.count() > 1:
-            w = self.tab_stack.widget(1)
-            self.tab_stack.removeWidget(w)
-            w.deleteLater()
+        # rebuild the finance tabs for this book (the scan tab stays as it is, last)
         fui, note = self._fui, self.toast.show_message
+        for i in reversed(range(self.tab_stack.count())):
+            w = self.tab_stack.widget(i)
+            if w is not self.scan_page:
+                self.tab_stack.removeWidget(w)
+                w.deleteLater()
+        self.overview_page = fui.OverviewPage(self.ledger, mode, note)
         self.bills_page = fui.BillsPage(self.ledger, mode, note)
         self.income_page = fui.IncomePage(self.ledger, mode, note)
-        self.overview_page = fui.OverviewPage(self.ledger, mode, note)
-        self.overview_page.go_bills.connect(lambda: self.tabs.set_index(1))
+        self.overview_page.go_bills.connect(lambda: self.tabs.set_index(fui.T_BILLS))
+        self.overview_page.go_income.connect(lambda: self.tabs.set_index(fui.T_INCOME))
         self.overview_page.btn_xlsx.clicked.connect(self.export_report)
-        for pg in (self.bills_page, self.income_page, self.overview_page):
+        self.bills_page.go_scan.connect(lambda: self.tabs.set_index(fui.T_SCAN))
+        for k, pg in enumerate((self.overview_page, self.bills_page, self.income_page)):
             pg.changed.connect(self._update_badges)
-            self.tab_stack.addWidget(pg)
+            if hasattr(pg, "new_entry"):
+                pg.new_entry.connect(self.new_entry)
+            self.tab_stack.insertWidget(k, pg)
 
+        manual = finance.MANUAL_ENTRY[mode]
         self.title_lbl.setText(f"{finance.MODES[mode]} finance")
         self.in_tipo.clear()
         self.in_tipo.addItems(TIPOS if mode == "company" else ["Conta", "Boleto", "Fatura", "NF"])
         self.bill_cat.clear()
         self.bill_cat.addItems(finance.BILL_CATEGORIES[mode])
-        self.btn_export.setVisible(mode == "company")       # the AP spreadsheet is a company thing
+        # the AP spreadsheet and its two fields are a company thing: personal users never see them
+        self.btn_export.setVisible(mode == "company")
+        self.box_user.setVisible(mode == "company")
+        self.box_tipo.setVisible(mode == "company")
         self.btn_switch.show()
+        self.waves.hide()
         self.pages.setCurrentIndex(1)
         self._update_badges()
         s = self.ledger.summary()
-        self.tabs.set_index(3 if (self.ledger.bills() or self.ledger.incomes()) else 0)
+        has_data = bool(self.ledger.bills() or self.ledger.incomes())
+        self.tabs.set_index(fui.T_OVERVIEW if has_data or manual else fui.T_SCAN)
+        self.setFocus(Qt.OtherFocusReason)       # no stray keyboard ring after the page swap
         if s.overdue_count:
             self.toast.show_message(f"{s.overdue_count} overdue bill"
                                     f"{'s' if s.overdue_count != 1 else ''} · "
                                     f"R$ {core.fmt_money(s.overdue_total)}", error=True, ms=5000)
 
+    def new_entry(self, kind):
+        if self.ledger:
+            self.entry.open_for(self.ledger, self.mode, kind)
+
+    def _update_primary(self):
+        """One primary action, always in the same spot; its label follows the tab."""
+        act = self._fui.primary_action(self.mode, self.tabs.index()) if self.mode else None
+        self.btn_new.setVisible(act is not None)
+        if act:
+            self.btn_new.setText(act[0])
+            self.btn_new.setToolTip(act[2])
+            self._act = act[1]
+
+    def _primary(self):
+        if self._act == "scan":
+            self.tabs.set_index(self._fui.T_SCAN)
+        else:
+            self.new_entry(self._act)
+
+    def _shortcut_new(self):
+        if self.pages.currentIndex() != 1:
+            return
+        fui = self._fui
+        if fui.finance.MANUAL_ENTRY[self.mode]:
+            self.new_entry(fui.INCOME if self.tabs.index() == fui.T_INCOME else fui.BILL)
+        else:
+            self.new_entry(fui.INCOME)
+
+    def _entry_saved(self, kind):
+        fui = self._fui
+        for pg in (self.overview_page, self.bills_page, self.income_page):
+            pg.refresh()
+        self._update_badges()
+        target = fui.T_BILLS if kind == fui.BILL else fui.T_INCOME
+        if self.tabs.index() != fui.T_OVERVIEW:          # Overview already shows the effect
+            self.tabs.set_index(target)
+
     def back_to_welcome(self):
         self.btn_switch.hide()
-        self.welcome.set_last(self.mode)
+        self.welcome.last_mode = self.mode
         self.pages.setCurrentIndex(0)
+        self.waves.show()
+        self.welcome.play()
 
     def show_tab(self, i):
         self.tab_stack.setCurrentIndex(i)
+        self._update_primary()
         page = self.tab_stack.currentWidget()
-        if hasattr(page, "refresh") and i:
+        if page is not self.scan_page and hasattr(page, "refresh"):
             page.refresh()
 
     def _update_badges(self):
@@ -1142,7 +1229,7 @@ class App(QWidget):
             return
         s = self.ledger.summary()
         n = s.overdue_count + s.due_soon_count
-        self.tabs.set_badge(1, f"· {n}" if n else "")
+        self.tabs.set_badge(self._fui.T_BILLS, f"· {n}" if n else "")
 
     def export_report(self):
         default = os.path.join(os.path.dirname(paths.default_export_path()),
@@ -1164,7 +1251,9 @@ class App(QWidget):
         row.setSpacing(18)
 
         def field(caption, widget, tip=None):
-            col = QVBoxLayout()
+            box = QWidget()
+            col = QVBoxLayout(box)
+            col.setContentsMargins(0, 0, 0, 0)
             col.setSpacing(7)
             l = QLabel(caption)
             l.setFont(font(T_CAPTION, QFont.DemiBold))
@@ -1173,7 +1262,7 @@ class App(QWidget):
             col.addWidget(widget)
             if tip:
                 widget.setToolTip(tip)
-            return col
+            return box
 
         self.in_user = QLineEdit()
         self.in_user.setPlaceholderText(core.DEFAULT_LANCADO_POR)
@@ -1209,10 +1298,13 @@ class App(QWidget):
         self.chip.setToolTip("Choose how PDFs are read: an AI vision model or local OCR")
         self.chip.clicked.connect(lambda: self.ai_panel.open_panel(self.ai))
 
-        row.addLayout(field("LANÇADO POR", self.in_user))
-        row.addLayout(field("TIPO OPERAÇÃO (PADRÃO)", self.in_tipo))
-        row.addLayout(field("READER", self.chip))
-        row.addLayout(field("LOCAL OCR", ocr_row))
+        self.box_user = field("LANÇADO POR", self.in_user, "Who registers these invoices (goes in the XLSX)")
+        self.box_tipo = field("TIPO OPERAÇÃO (PADRÃO)", self.in_tipo,
+                              "Used when the PDF doesn't say if it is an NF, CT-e or fatura")
+        row.addWidget(self.box_user)
+        row.addWidget(self.box_tipo)
+        row.addWidget(field("READER", self.chip))
+        row.addWidget(field("LOCAL OCR", ocr_row))
         row.addStretch()
         actions = QHBoxLayout()
         actions.setSpacing(10)
@@ -1543,7 +1635,7 @@ class App(QWidget):
                 msg += f" · {dup} already in your bills"
             self.toast.show_message(msg)
             if not self.table.rowCount():
-                self.tabs.set_index(1)
+                self.tabs.set_index(self._fui.T_BILLS)
 
     # ---------- export ----------
     def export(self):
@@ -1595,6 +1687,7 @@ class App(QWidget):
         if self._shown_once:
             return
         self._shown_once = True
+        self.welcome.play()
         self._apply_acrylic()
         self.setWindowOpacity(0.0)
         self._open_anim = QPropertyAnimation(self, b"windowOpacity", self)
@@ -1605,8 +1698,11 @@ class App(QWidget):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self.grip.move(self.width() - self.grip.width() - 8, self.height() - self.grip.height() - 8)
-        if hasattr(self, "ai_panel") and self.ai_panel.isVisible():
-            self.ai_panel.setGeometry(self.rect())
+        if hasattr(self, "waves"):
+            self.waves.setGeometry(self.rect())
+        for sp in self.findChildren(SidePanel):
+            if sp.isVisible():
+                sp.setGeometry(self.rect())
         self._tick_backdrop()
 
     # ---------- backdrop: ambient glow, also the source the acrylic panels blur ----------
@@ -1650,7 +1746,7 @@ class App(QWidget):
         cards = []
         for c in self.findChildren(GlassCard):
             if c.isVisible() and getattr(c, "floating", False) and c.window() is self \
-                    and not self.ai_panel.isAncestorOf(c):
+                    and not any(sp.isAncestorOf(c) for sp in self.findChildren(SidePanel)):
                 cards.append(QRectF(c.mapTo(self, QPoint(0, 0)), QSize(c.width(), c.height())))
         return cards
 
@@ -1703,7 +1799,7 @@ class App(QWidget):
         files = self._pdfs(e.mimeData())
         if files and self.pages.currentIndex() == 1:
             e.acceptProposedAction()
-            self.tabs.set_index(0)
+            self.tabs.set_index(self._fui.T_SCAN)
             self.add_files(files)
 
     # ---------- drag window ----------
