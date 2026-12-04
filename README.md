@@ -9,7 +9,7 @@
   A desktop app for accounts-payable teams. Reads Brazilian NF-e, CT-e, NFS-e and freight "fatura" PDFs.
 </p>
 
-<p align="center"><a href="https://github.com/lipezwx/SynvoX/releases/latest"><b>⬇️ Download for Windows</b></a> · v1.3.0 · Free · Open source · No account · Works offline</p>
+<p align="center"><a href="https://github.com/lipezwx/SynvoX/releases/latest"><b>⬇️ Download for Windows</b></a> · v1.5.0 · Free · Open source · No account · Works offline</p>
 
 <p align="center">
   <img src="docs/screenshot.png" alt="Synvox Invoice Extractor" width="860">
@@ -17,13 +17,21 @@
 
 ## What it does
 
-> **New in 1.3.0: Synvox is now a finance manager.** Pick **Company** or **Personal** on the welcome screen, scan
+> **New in 1.5.0:** a handwritten welcome on a slow animated sea, a simpler layout (one main button per screen,
+> always top right), and **＋ New** to type bills and income by hand in Personal finance. Company books stay
+> document-only. See the [changelog](CHANGELOG.md).
+>
+> **Since 1.3.0: Synvox is a finance manager.** Pick **Company** or **Personal** on the welcome screen, scan
 > invoices straight into your **bills**, log your **income**, and see your **balance** and an end-of-month forecast.
 > The invoice extractor you know is still there, in the *Scan* tab. See the [changelog](CHANGELOG.md).
 
 <p align="center">
-  <img src="docs/welcome.png" alt="Welcome screen: Company or Personal finance" width="420">
+  <img src="docs/welcome.png" alt="Welcome screen: handwritten greeting over animated waves, Company or Personal" width="420">
   <img src="docs/overview.png" alt="Overview: balance, month, bills to pay, forecast" width="420">
+</p>
+<p align="center">
+  <img src="docs/new-entry.png" alt="New entry sheet: type a bill or an income by hand" width="420">
+  <img src="docs/bills.png" alt="Bills with filter pills and counts" width="420">
 </p>
 
 ### Company or personal
@@ -33,10 +41,31 @@ computer. *Switch space* in the top bar goes back to the welcome screen; Synvox 
 
 | Tab | What it does |
 |---|---|
+| **Overview** | Where you stand: balance (starting balance + income − bills paid), this month in/out, bills to pay, end-of-month forecast, a 6-month chart, what's coming up, and **Export report XLSX**. The *This month* and *Bills to pay* tiles open their tabs. |
+| **Bills** | What you owe, with status: *Overdue*, *Due soon* (7 days), *Open*, *Paid*. Filter pills show a count each. Select a bill and only the actions that apply appear (*Mark paid*, *Mark unpaid*, *Open document*, *Delete*). Double-click switches paid / unpaid. |
+| **Income** | What came in. Turn on *Repeats every month* for salary and other regular income so it counts toward the forecast. |
 | **Scan** | The invoice extractor: drop PDFs, review the table, then **Add to bills** (pick a category) or, in Company mode, **Export XLSX** to the *Contas a Pagar* model. The same bill scanned twice (supplier + number + amount) is skipped. |
-| **Bills** | Everything you owe, with status: *Overdue*, *Due soon* (7 days), *Open*, *Paid*. Add bills by hand, double-click to mark paid, filter by status. The tab shows a badge with how many need attention. |
-| **Income** | Salary, sales, freelance… Mark recurring entries as *Monthly* so they count toward the forecast. |
-| **Overview** | Balance (starting balance + income − bills paid), this month in/out, bills to pay, end-of-month forecast, a 6-month income vs bills chart, what's coming up, and an **Export report XLSX** (Bills, Income, Summary sheets). |
+
+#### Adding entries: Personal vs Company
+
+| | Personal | Company |
+|---|---|---|
+| Bills | **＋ New bill** (typed by hand) or Scan | Scan only: the PDF is the document |
+| Income | **＋ New income** (typed by hand) | **＋ Income with document**: the receipt or invoice must be attached, and *Open document* brings it back later |
+
+The **New entry** sheet asks for the amount first, then who / where from, the date and a category. Dates are
+forgiving: `15` means the 15th of this month, `15/01` January 15, and *Today*, *In 7 days* or *Yesterday* are one
+click. A sentence at the bottom says what will happen before you press *Add* (for example
+"Enel · R$ 212,40 goes in Bills as Due soon, due 09/12/2026").
+
+#### Learn it once
+
+- One main button per screen, always top right next to the tabs. Its label follows the tab.
+- Actions appear only when they apply to what is selected.
+- Nothing is deleted on one click: *Delete* turns terracotta and asks for a second click.
+- Empty lists say what to do next.
+- Keyboard: `1` / `2` pick a space on the welcome screen, `Ctrl+1…4` switch tabs, `Ctrl+N` opens New entry,
+  `Enter` saves it, `Esc` closes any panel, `Del` deletes the selection.
 
 ### The invoice scanner
 
@@ -114,7 +143,7 @@ OCR output is never perfect on poor scans: always review the highlighted cells b
 | Area | What it does |
 |---|---|
 | **Drop zone** | Drop PDFs anywhere on the window, click it, or focus it with `Tab` and press `Space`. While files are read it shows a spinner and how many are left. |
-| **Lançado por / Tipo operação** | Defaults applied to every new row. Both stay editable per cell afterwards. |
+| **Lançado por / Tipo operação** | Company mode only (they feed the *Contas a Pagar* XLSX). Defaults applied to every new row; both stay editable per cell afterwards. |
 | **OCR switch** | On by default when an OCR engine is available. Off rejects scanned PDFs with a clear message. |
 | **List** | One row per invoice. The *Source PDF* column keeps the file name (full path on hover). |
 | **Bottom bar** | Invoice count and total value, **Add to bills** (with a category) and, in Company mode, **Export XLSX**. |
@@ -181,10 +210,10 @@ src/synvox_invoice/
   ocr.py         OCR engines (Tesseract, RapidOCR), page rendering, OCR text clean-up
   finance.py     ledger: bills, income, balance, forecast, report export (SQLite, no GUI code)
   app.py         Qt window, glass buttons, drop zone, review table, mode switching
-  finance_ui.py  welcome screen, tab bar, Bills / Income / Overview pages
+  finance_ui.py  welcome screen (waves, handwriting), tab bar, New entry sheet, Bills / Income / Overview
   theme.py       Synvox design tokens (Ink/Cream tonal ramp), type scale and stylesheet
   paths.py       asset and per-user data locations
-  assets/        logo, icon (svg / png / ico), combo-box chevron
+  assets/        logo, icon (svg / png / ico), combo-box chevron, Caveat handwriting font (SIL OFL)
 tests/           pytest suite: extraction, OCR (builds a scanned PDF on the fly), finance ledger
 installer/       PyInstaller spec, Inno Setup script, build script
 scripts/         make_assets.py (generates the logo and icons)

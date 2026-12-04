@@ -26,6 +26,11 @@ INCOME_CATEGORIES = {
     "personal": ["Salary", "Freelance", "Investments", "Refund", "Gift", "Other"],
 }
 
+# Company books are audited: every entry needs a document behind it. Bills come in through the
+# scanner (the PDF is the document) and income needs an attached receipt or invoice. Personal
+# books can take entries typed by hand.
+MANUAL_ENTRY = {"company": False, "personal": True}
+
 # bill status, computed from the dates (never stored)
 PAID, OVERDUE, DUE_SOON, OPEN = "Paid", "Overdue", "Due soon", "Open"
 DUE_SOON_DAYS = 7
@@ -52,6 +57,7 @@ CREATE TABLE IF NOT EXISTS incomes (
     category  TEXT NOT NULL DEFAULT 'Other',
     recurring INTEGER NOT NULL DEFAULT 0,  -- 1 = repeats monthly (for the forecast)
     notes     TEXT NOT NULL DEFAULT '',
+    document  TEXT NOT NULL DEFAULT '',   -- receipt / NF backing the entry (required in company mode)
     created   TEXT NOT NULL DEFAULT (date('now'))
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -64,6 +70,34 @@ def _iso(d):
 
 def _d(s):
     return date.fromisoformat(s) if s else None
+
+
+_WORDS = {"today": 0, "hoje": 0, "yesterday": -1, "ontem": -1, "tomorrow": 1, "amanha": 1,
+          "amanhã": 1}
+
+
+def parse_user_date(text, today=None):
+    """Forgiving date entry for people, not parsers. Returns a date or None.
+    Accepts DD/MM/YYYY, DD/MM/YY, DD/MM (this year), DD (this month), '-' or '.' as separators,
+    and the words today / yesterday / tomorrow (also in Portuguese)."""
+    today = today or date.today()
+    s = (text or "").strip().lower()
+    if not s:
+        return None
+    if s in _WORDS:
+        return today + timedelta(days=_WORDS[s])
+    parts = [p for p in s.replace("-", "/").replace(".", "/").split("/") if p]
+    if not parts or not all(p.isdigit() for p in parts) or len(parts) > 3:
+        return None
+    d = int(parts[0])
+    m = int(parts[1]) if len(parts) > 1 else today.month
+    y = int(parts[2]) if len(parts) > 2 else today.year
+    if len(parts) > 2 and y < 100:
+        y += 2000
+    try:
+        return date(y, m, d)
+    except ValueError:
+        return None
 
 
 @dataclass
@@ -99,6 +133,7 @@ class Income:
     category: str
     recurring: bool
     notes: str
+    document: str = ""
 
 
 @dataclass
@@ -126,6 +161,9 @@ class Ledger:
             os.makedirs(folder, exist_ok=True)
         self.db = sqlite3.connect(path)
         self.db.executescript(SCHEMA)
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(incomes)")}
+        if "document" not in cols:                        # books made before 1.5
+            self.db.execute("ALTER TABLE incomes ADD COLUMN document TEXT NOT NULL DEFAULT ''")
         self.db.commit()
 
     @classmethod
@@ -227,22 +265,23 @@ class Ledger:
         self.db.commit()
 
     # ---------- income ----------
-    def add_income(self, source, amount, received=None, category="Other", recurring=False, notes=""):
+    def add_income(self, source, amount, received=None, category="Other", recurring=False, notes="",
+                   document=""):
         if amount is None or amount <= 0:
             raise ValueError("amount must be greater than zero")
         cur = self.db.execute(
-            "INSERT INTO incomes (source, amount, received, category, recurring, notes)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO incomes (source, amount, received, category, recurring, notes, document)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
             (source.strip(), round(float(amount), 2), _iso(received or date.today()), category,
-             int(bool(recurring)), notes))
+             int(bool(recurring)), notes, document or ""))
         self.db.commit()
         return cur.lastrowid
 
     def incomes(self):
         rows = self.db.execute(
-            "SELECT id, source, amount, received, category, recurring, notes FROM incomes"
+            "SELECT id, source, amount, received, category, recurring, notes, document FROM incomes"
             " ORDER BY received DESC, id DESC").fetchall()
-        return [Income(r[0], r[1], r[2], _d(r[3]), r[4], bool(r[5]), r[6]) for r in rows]
+        return [Income(r[0], r[1], r[2], _d(r[3]), r[4], bool(r[5]), r[6], r[7]) for r in rows]
 
     def delete_income(self, income_id):
         self.db.execute("DELETE FROM incomes WHERE id=?", (income_id,))
@@ -347,10 +386,10 @@ class Ledger:
                 b.paid_on, b.notes] for b in self.bills()],
               [11, 36, 14, 16, 14, 12, 12, 12, 40], money_cols=(4,), date_cols=(5, 6, 7))
         sheet(wb.create_sheet("Income"), ["Source", "Category", "Amount", "Received", "Monthly",
-                                          "Notes"],
+                                          "Notes", "Document"],
               [[i.source, i.category, i.amount, i.received, "yes" if i.recurring else "",
-                i.notes] for i in self.incomes()],
-              [36, 16, 14, 12, 10, 40], money_cols=(2,), date_cols=(3,))
+                i.notes, os.path.basename(i.document)] for i in self.incomes()],
+              [36, 16, 14, 12, 10, 40, 30], money_cols=(2,), date_cols=(3,))
         s = self.summary(today)
         sheet(wb.create_sheet("Summary"), [title, "Value"],
               [["Opening balance", s.opening], ["Income received", s.income],

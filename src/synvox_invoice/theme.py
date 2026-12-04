@@ -82,6 +82,23 @@ def css(color, alpha=1.0):
     return f"rgba({color.red()},{color.green()},{color.blue()},{alpha})"
 
 
+HAND_FALLBACK = ["Segoe Print", "Bradley Hand", "Noteworthy", "Comic Neue"]
+_hand_family = None
+
+
+def hand_font(px):
+    """Handwriting face for the welcome screen: Caveat (SIL OFL, bundled in assets/).
+    Loaded on first use, because the font database needs a running QApplication."""
+    global _hand_family
+    if _hand_family is None:
+        from PySide6.QtGui import QFontDatabase
+        fid = QFontDatabase.addApplicationFont(paths.asset("Caveat-SemiBold.ttf"))
+        fams = QFontDatabase.applicationFontFamilies(fid) if fid >= 0 else []
+        _hand_family = fams[0] if fams else ""
+    fams = ([_hand_family] if _hand_family else []) + HAND_FALLBACK
+    return font(px, QFont.DemiBold, fams)
+
+
 def font(px, weight=QFont.Normal, families=FONT_FAMILIES):
     f = QFont()
     f.setFamilies(families)
@@ -116,6 +133,10 @@ QLineEdit:focus, QComboBox:focus {{
     border: 2px solid {css(SAGE, 0.85)};
     padding: 0 19px;
 }}
+QLineEdit#amount {{
+    font-size: 30px; font-weight: 700; border-radius: 32px; padding: 0 24px; min-height: 64px;
+}}
+QLineEdit#amount:focus {{ padding: 0 23px; min-height: 62px; }}
 QComboBox::drop-down {{ border: none; width: 40px; }}
 QComboBox::down-arrow {{ image: url({CHEVRON}); width: 14px; height: 14px; }}
 QComboBox QAbstractItemView {{

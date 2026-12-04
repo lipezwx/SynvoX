@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.5.0 (2026-12-04)
+
+- **New welcome screen.** "Welcome to Synvox" writes itself in by hand (Caveat, SIL OFL, bundled) over a slow,
+  layered sea of animated waves; the question, the two spaces and a key hint follow in one gesture. Press `1`
+  or `2` to pick a space; arrows and `Enter` work too. The waves only animate while the welcome screen is shown.
+- **Add bills and income by hand (Personal).** A *New entry* sheet: Bill / Income toggle, a big amount field,
+  forgiving dates (`15`, `15/01`, today / ontem…, one-click *Today*, *In 7 days*, *Yesterday*), category,
+  *Already paid* or *Repeats every month*, notes, and a live sentence saying where the entry will land.
+- **Company books stay document-only.** No hand-typed bills: they come through Scan, where the PDF is the
+  document. Company income needs its receipt or invoice attached (*Income with document*), kept with the
+  entry and opened with *Open document* or a double-click. Reports list the document per income.
+- **Usability pass.**
+  - Tabs in reading order: Overview · Bills · Income · Scan. `Ctrl+1…4` switch tabs, `Ctrl+N` opens New entry.
+  - One primary button per screen, always top right; its label follows the tab and the space.
+  - Bills filters are pills with counts instead of a drop-down.
+  - Selection-aware actions: *Mark paid* / *Mark unpaid* / *Open document* / *Delete* only appear when they apply.
+  - *Delete* takes two clicks (it turns terracotta and asks again), so nothing goes by accident.
+  - Empty lists say what to do next; Overview tiles open their tab.
+  - Personal Scan hides the AP-only fields (*Lançado por*, *Tipo operação*).
+- Books from 1.4 are upgraded in place (new `document` column on incomes).
+
 ## 1.4.0 (2026-12-02)
 
 - **Installer rebuilt.** Branded wizard (ink + green artwork, PT-BR first), per-user install without
