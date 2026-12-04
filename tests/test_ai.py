@@ -71,6 +71,7 @@ def fake_server():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_port}/v1"
     srv.shutdown()
+    srv.server_close()
 
 
 @pytest.fixture

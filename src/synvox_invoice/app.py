@@ -8,7 +8,7 @@ from datetime import datetime
 from PySide6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnimation, QRectF, QSize,
                             Qt, QTimer, QVariantAnimation, Signal)
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QImage, QKeySequence, QLinearGradient,
-                           QPainter, QPainterPath, QPen, QRadialGradient, QShortcut)
+                           QPainter, QPainterPath, QPen, QPixmap, QRadialGradient, QShortcut)
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication, QComboBox,
                                QFileDialog, QFrame, QGraphicsDropShadowEffect,
                                QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLineEdit, QPushButton,
@@ -327,15 +327,12 @@ def paint_acrylic(widget, p, path, tint_alpha=150, veil=14):
     """Fill `path` (widget coordinates) with acrylic: the window backdrop, heavily blurred,
     under an ink tint, a faint mist veil and grain."""
     win = widget.window()
-    blur = getattr(win, "_backdrop_blur", None)
+    blur = getattr(win, "_blur_px", None)          # window-size, already upscaled once per glow tick
     p.save()
     p.setClipPath(path)
     if blur is not None and not blur.isNull():
         off = widget.mapTo(win, QPoint(0, 0))
-        sx = win.width() / blur.width()
-        sy = win.height() / blur.height()
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
-        p.drawImage(QRectF(-off.x(), -off.y(), blur.width() * sx, blur.height() * sy), blur)
+        p.drawPixmap(-off.x(), -off.y(), blur)
     p.fillPath(path, rgba(INK, tint_alpha))
     g = QLinearGradient(path.boundingRect().topLeft(), path.boundingRect().bottomLeft())
     g.setColorAt(0, rgba(CREAM, veil + 6))
@@ -1049,11 +1046,21 @@ class App(QWidget):
             f"{os.path.basename(p)}: {why} · used local reader", error=True, ms=5500))
         self.batch_done.connect(self.on_batch_done)
 
-        glow = QTimer(self)
-        glow.timeout.connect(self._tick_backdrop)
-        glow.start(50)
+        # the glow drifts slowly: ~12 frames a second is plenty, and it stops while minimized
+        self._glow = QTimer(self)
+        self._glow.setTimerType(Qt.CoarseTimer)
+        self._glow.timeout.connect(self._tick_backdrop)
+        self._glow.start(self.GLOW_MS)
         self._refresh_chip()
         self._sync_actions()
+        QApplication.instance().aboutToQuit.connect(self._shutdown)
+
+    def _shutdown(self):
+        for t in (self._glow, self.waves.timer):
+            t.stop()
+        if self.ledger:
+            self.ledger.close()
+            self.ledger = None
 
     # ---------- top bar ----------
     def top_bar(self):
@@ -1163,6 +1170,7 @@ class App(QWidget):
         self.btn_switch.show()
         self.waves.hide()
         self.pages.setCurrentIndex(1)
+        self._tick_backdrop()
         self._update_badges()
         s = self.ledger.summary()
         has_data = bool(self.ledger.bills() or self.ledger.incomes())
@@ -1203,8 +1211,9 @@ class App(QWidget):
 
     def _entry_saved(self, kind):
         fui = self._fui
-        for pg in (self.overview_page, self.bills_page, self.income_page):
-            pg.refresh()
+        page = self.tab_stack.currentWidget()          # the others refresh when shown
+        if page is not self.scan_page:
+            page.refresh()
         self._update_badges()
         target = fui.T_BILLS if kind == fui.BILL else fui.T_INCOME
         if self.tabs.index() != fui.T_OVERVIEW:          # Overview already shows the effect
@@ -1485,8 +1494,11 @@ class App(QWidget):
         self.drop.busy_title = "AI is reading…" if ai else "Reading PDFs…"
         threading.Thread(target=self._worker, args=(new, user, tipo, use_ocr, ai), daemon=True).start()
 
+    AI_PARALLEL = 2     # PDFs read by the AI at the same time: it's network-bound, and free tiers
+                        # rate-limit harder than this. Local reading is CPU-bound and stays serial.
+
     def _worker(self, files, user, tipo, use_ocr, ai=None):
-        for p in files:
+        def one(p):
             try:
                 row, missing, source, note = core.extract_invoice_ex(
                     p, user, tipo, dump_dir=paths.logs_dir(), use_ocr=use_ocr,
@@ -1497,6 +1509,15 @@ class App(QWidget):
                 self.parsed.emit(p, row, missing, source)
             except Exception as err:
                 self.failed.emit(p, str(err))
+
+        workers = min(self.AI_PARALLEL, len(files)) if ai else 1
+        if workers > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(workers, thread_name_prefix="synvox-ai") as pool:
+                list(pool.map(one, files))
+        else:
+            for p in files:
+                one(p)
         self.batch_done.emit()
 
     def on_ai_started(self, path):
@@ -1707,6 +1728,21 @@ class App(QWidget):
 
     # ---------- backdrop: ambient glow, also the source the acrylic panels blur ----------
     BACKDROP_SCALE = 8          # the glow is soft anyway: render it at 1/8 size, upscale smoothly
+    GLOW_MS = 125               # glow frame time while the window is active (it drifts ~30 px/s)
+    BLUR_EVERY = 3              # the acrylic blur source changes imperceptibly: refresh it 1 tick in 3
+    GLOW_IDLE_MS = 400          # ...and while another window has focus
+
+    def changeEvent(self, e):
+        """Animate only when someone can see it: pause minimized, slow down in the background."""
+        if e.type() in (QEvent.WindowStateChange, QEvent.ActivationChange):
+            if self.isMinimized():
+                self._glow.stop()
+                self.waves.timer.stop()
+            else:
+                self._glow.start(self.GLOW_MS if self.isActiveWindow() else self.GLOW_IDLE_MS)
+                if self.waves.isVisible() and not self.waves.timer.isActive():
+                    self.waves.timer.start(self.waves.FRAME_MS)
+        super().changeEvent(e)
 
     def _render_backdrop(self, w, h):
         """Glow layer at low resolution. Transparent base when the Windows acrylic is on,
@@ -1736,17 +1772,27 @@ class App(QWidget):
         if w < 10 or h < 10:
             return
         self._backdrop = self._render_backdrop(w, h)
-        # acrylic source: shrink again (≈ a 32px blur radius) and let the panels upscale it smoothly
-        self._backdrop_blur = self._backdrop.scaled(max(1, self._backdrop.width() // 4),
-                                                    max(1, self._backdrop.height() // 4),
-                                                    Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        self._ticks = getattr(self, "_ticks", 0) + 1
+        resized = getattr(self, "_blur_size", None) != (w, h)
+        # only the acrylic cards read the blur, and there are none on the welcome screen
+        if self.pages.currentIndex() == 1 and (resized or self._ticks % self.BLUR_EVERY == 0
+                                              or getattr(self, "_blur_px", None) is None):
+            # acrylic source: shrink again (≈ a 32px blur radius), then upscale it once here, so
+            # every card repaint (hover, scroll, typing) is a plain 1:1 blit instead of a scale
+            self._backdrop_blur = self._backdrop.scaled(max(1, self._backdrop.width() // 4),
+                                                        max(1, self._backdrop.height() // 4),
+                                                        Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            self._blur_px = QPixmap.fromImage(self._backdrop_blur.scaled(
+                w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
+            self._blur_size = (w, h)
         self.update(0, 0, w, GLOW_BAND)
 
     def _floating_cards(self):
+        panels = self.findChildren(SidePanel)
         cards = []
         for c in self.findChildren(GlassCard):
             if c.isVisible() and getattr(c, "floating", False) and c.window() is self \
-                    and not any(sp.isAncestorOf(c) for sp in self.findChildren(SidePanel)):
+                    and not any(sp.isAncestorOf(c) for sp in panels):
                 cards.append(QRectF(c.mapTo(self, QPoint(0, 0)), QSize(c.width(), c.height())))
         return cards
 
@@ -1757,7 +1803,9 @@ class App(QWidget):
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         clip = QPainterPath()
         clip.addRoundedRect(rect, 30, 30)
-        p.setClipPath(clip)
+        # the rounded clip only matters near the corners; most repaints are well inside
+        if not rect.adjusted(30, 30, -30, -30).contains(QRectF(e.rect())):
+            p.setClipPath(clip)
         if getattr(self, "_backdrop", None) is not None:
             p.setCompositionMode(QPainter.CompositionMode_Source)
             p.drawImage(QRectF(self.rect()), self._backdrop)

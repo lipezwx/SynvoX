@@ -33,7 +33,7 @@ def selftest():
         log("stage window")
         App()
         log("stage ocr")
-        os.environ.setdefault("SYNVOX_OCR_ENGINE", "rapidocr")   # don't probe external binaries
+        os.environ.setdefault("SYNVOX_OCR_ENGINE", "builtin")    # bundled engines only, no Tesseract
         engine = ocr.get_engine()
         log(f"OK {__version__} ocr={engine.name if engine else 'none'}")
         code = 0

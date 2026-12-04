@@ -8,13 +8,13 @@ echo   Synvox Invoice Extractor - one-click installer build
 echo ==================================================
 echo.
 
-REM ---------- 1. Python 3.12 (3.13+ lacks OCR wheels) ----------
-py -3.12 -c "import sys" >nul 2>&1
-if errorlevel 1 if not exist "%LOCALAPPDATA%\Programs\Python\Python312\python.exe" (
-    echo [1/3] Installing Python 3.12 with winget...
-    winget install --id Python.Python.3.12 -e --silent --accept-package-agreements --accept-source-agreements
+REM ---------- 1. Python 3.15 ----------
+py -3.15 -c "import sys" >nul 2>&1
+if errorlevel 1 if not exist "%LOCALAPPDATA%\Programs\Python\Python315\python.exe" (
+    echo [1/3] Installing Python 3.15 with winget...
+    winget install --id Python.Python.3.15 -e --silent --accept-package-agreements --accept-source-agreements
 )
-echo [1/3] Python 3.12 OK
+echo [1/3] Python 3.15 OK
 
 REM ---------- 2. Inno Setup 6 ----------
 set "HAVE_ISCC="

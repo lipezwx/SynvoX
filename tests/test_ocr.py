@@ -45,6 +45,8 @@ def _engines():
         names.append("tesseract")
     if ocr.RapidOcrEngine.create():
         names.append("rapidocr")
+    if ocr.WindowsOcrEngine.create():                 # Windows 10/11 only
+        names.append("windows")
     return names
 
 
@@ -146,3 +148,29 @@ def test_text_pdf_does_not_trigger_ocr(tmp_path):
     assert not used and not started
     assert row[core.VAL] == "99,90"
     assert row[core.VENC] == "20/11/2026"
+
+
+def test_windows_ocr_result_layout():
+    """Windows OCR returns lines of words with rectangles; they go through the same line grouping."""
+    from types import SimpleNamespace as NS
+
+    def word(text, x, y):
+        return NS(text=text, bounding_rect=NS(x=x, y=y, width=40, height=12))
+
+    result = NS(lines=[NS(words=[word("Total", 10, 100), word("R$", 60, 101), word("10,00", 90, 99)]),
+                       NS(words=[word("CNPJ", 10, 20)])])
+    assert ocr.winrt_result_to_text(result) == "CNPJ\nTotal  R$  10,00"
+
+
+def test_windows_engine_absent_elsewhere():
+    if os.name != "nt":
+        assert ocr.WindowsOcrEngine.create() is None
+
+
+def test_pages_render_one_at_a_time_and_fit_max_side(scanned_pdf):
+    pytest.importorskip("pypdfium2")
+    it = ocr.iter_pages(scanned_pdf, [0], dpi=300, max_side=1000)
+    assert not isinstance(it, list)
+    (i, img), = list(it)
+    assert i == 0 and max(img.size) <= 1000
+    assert ocr.page_count(scanned_pdf) == 1

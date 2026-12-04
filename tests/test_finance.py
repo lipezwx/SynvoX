@@ -31,8 +31,28 @@ def test_modes_have_separate_books(tmp_path):
     b = finance.Ledger.for_mode("personal", str(tmp_path))
     a.add_bill("X", 10, due=TODAY)
     assert len(a.bills()) == 1 and b.bills() == []
+    a.close()
+    b.close()
     with pytest.raises(ValueError):
         finance.Ledger.for_mode("nope", str(tmp_path))
+
+
+def test_reads_are_cached_until_the_next_write(book):
+    book.add_bill("A", 10, due=TODAY)
+    first = book.summary(TODAY)
+    assert book.summary(TODAY) is first                     # no new query
+    assert book.bills() is not book.bills()                 # callers get their own list
+    book.add_bill("B", 5, due=TODAY)                        # any write invalidates
+    assert book.summary(TODAY).open_total == 15
+    book.opening_balance = 100
+    assert book.summary(TODAY).balance == 100
+
+
+def test_ledger_is_a_context_manager(tmp_path):
+    with finance.Ledger.for_mode("personal", str(tmp_path)) as led:
+        led.add_income("X", 1, received=TODAY)
+    with pytest.raises(Exception):
+        led.incomes()
 
 
 def test_scanned_row_becomes_bill_once(book):

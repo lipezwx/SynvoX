@@ -6,7 +6,7 @@
       .\installer\build_installer.ps1 -SkipTests   # faster
       .\installer\build_installer.ps1 -Clean       # rebuild the virtual environment from scratch
 
-  Needs: Python 3.12 (3.10-3.12 work; 3.13+ has no RapidOCR/ONNX wheels yet)
+  Needs: Python 3.15 (3.10-3.14 also work; those bundle RapidOCR, 3.15 uses Windows OCR)
          Inno Setup 6.3+  (winget install JRSoftware.InnoSetup)
   Output: installer\Output\Synvox-Invoice-Extractor-Setup-<version>.exe
 #>
@@ -30,22 +30,23 @@ if (-not $Version) {
 }
 Write-Host "Synvox Invoice Extractor $Version" -ForegroundColor Green
 
-# ---------- 1. Python 3.10-3.12 ----------
-Step 1 "Finding Python 3.12"
+# ---------- 1. Python (newest first) ----------
+$supported = "3.15", "3.14", "3.13", "3.12", "3.11", "3.10"
+Step 1 "Finding Python 3.15"
 $py = $null
-foreach ($v in "3.12", "3.11", "3.10") {
+foreach ($v in $supported) {
     try {
         $exe = & py "-$v" -c "import sys; print(sys.executable)" 2>$null
         if ($LASTEXITCODE -eq 0 -and $exe) { $py = $exe.Trim(); break }
     } catch {}
 }
 if (-not $py) {
-    foreach ($p in "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe", "$env:ProgramFiles\Python312\python.exe",
-                   "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe") {
+    foreach ($p in "$env:LOCALAPPDATA\Programs\Python\Python315\python.exe", "$env:ProgramFiles\Python315\python.exe",
+                   "$env:LOCALAPPDATA\Programs\Python\Python314\python.exe", "$env:ProgramFiles\Python314\python.exe") {
         if (Test-Path $p) { $py = $p; break }
     }
 }
-if (-not $py) { Fail "Python 3.12 not found. Install it with:  winget install Python.Python.3.12" }
+if (-not $py) { Fail "Python 3.15 not found. Install it with:  winget install Python.Python.3.15" }
 Write-Host "    $py"
 
 # ---------- 2. virtual environment ----------
@@ -55,7 +56,8 @@ $vpy = Join-Path $venv "Scripts\python.exe"
 if ($Clean -and (Test-Path $venv)) { Remove-Item $venv -Recurse -Force }
 if (Test-Path $vpy) {
     $ver = & $vpy -c "import sys; print('%d.%d' % sys.version_info[:2])"
-    if ($ver -notin "3.10", "3.11", "3.12") { Write-Host "    old venv uses Python $ver, recreating"; Remove-Item $venv -Recurse -Force }
+    $want = & $py -c "import sys; print('%d.%d' % sys.version_info[:2])"
+    if ($ver -ne $want) { Write-Host "    venv uses Python $ver, rebuilding with $want"; Remove-Item $venv -Recurse -Force }
 }
 if (-not (Test-Path $vpy)) { Run { & $py -m venv $venv } }
 Run { & $vpy -m pip install --upgrade pip --quiet --disable-pip-version-check }

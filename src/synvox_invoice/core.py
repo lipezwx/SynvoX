@@ -98,7 +98,7 @@ def _native_pages(path, max_pages):
     def _pymupdf():            # optional, best layout quality
         import fitz
         with fitz.open(path) as doc:
-            return [pg.get_text() for pg in list(doc)[:max_pages]]
+            return [doc[i].get_text() for i in range(min(len(doc), max_pages))]
 
     def _pypdf():              # pure Python, works on any Python version
         from pypdf import PdfReader
@@ -119,15 +119,8 @@ def _native_pages(path, max_pages):
 
 
 def _page_count(path, max_pages):
-    try:
-        import pypdfium2 as pdfium
-        pdf = pdfium.PdfDocument(path)
-        try:
-            return min(len(pdf), max_pages)
-        finally:
-            pdf.close()
-    except Exception:
-        return 1
+    n = ocr.page_count(path)
+    return min(n, max_pages) if n else 1
 
 
 def read_pdf_text_ex(path, max_pages=6, use_ocr=True, on_ocr=None, force_ocr=False):

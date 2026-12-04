@@ -16,7 +16,7 @@ from datetime import date, timedelta
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, QUrl, QVariantAnimation, Signal
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QKeySequence,
-                           QLinearGradient, QPainter, QPainterPath, QPen, QShortcut)
+                           QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF, QShortcut)
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QButtonGroup, QComboBox,
                                QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QScrollArea,
@@ -110,32 +110,46 @@ def make_table(headers, widths, right=(), center=(), stretch=1):
     return t
 
 
-def put_row(t, values, row_id, colors=None, doc=""):
-    r = t.rowCount()
-    t.insertRow(r)
-    for c, v in enumerate(values):
-        it = QTableWidgetItem(v)
-        it.setData(ID_ROLE, row_id)
-        it.setData(DOC_ROLE, doc)
-        if c in t._right:
-            it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        elif c in t._center:
-            it.setTextAlignment(Qt.AlignCenter)
-        if colors and c in colors:
-            it.setForeground(colors[c])
-        t.setItem(r, c, it)
-
-
-def selected_rows(t):
-    return sorted({i.row() for i in t.selectedIndexes()})
+def fill_table(t, rows):
+    """Replace every row in one pass: rows = [(values, row_id, colors, doc)].
+    Sizing the table once and painting once is much faster than insertRow() per row."""
+    t.setUpdatesEnabled(False)
+    t.blockSignals(True)
+    try:
+        t.clearContents()
+        t.setRowCount(len(rows))
+        right = Qt.AlignRight | Qt.AlignVCenter
+        for r, (values, row_id, colors, doc) in enumerate(rows):
+            for c, v in enumerate(values):
+                it = QTableWidgetItem(v)
+                it.setData(ID_ROLE, row_id)
+                if doc:
+                    it.setData(DOC_ROLE, doc)
+                if c in t._right:
+                    it.setTextAlignment(right)
+                elif c in t._center:
+                    it.setTextAlignment(Qt.AlignCenter)
+                if colors and c in colors:
+                    it.setForeground(colors[c])
+                t.setItem(r, c, it)
+    finally:
+        t.blockSignals(False)
+        t.setUpdatesEnabled(True)
 
 
 def selected_ids(t):
     return sorted({t.item(r, 0).data(ID_ROLE) for r in selected_rows(t)})
 
 
+def selected_rows(t):                                   # one entry per row, not per cell
+    return sorted({i.row() for i in t.selectionModel().selectedRows()})
+
+
 def selected_docs(t):
     return [d for d in dict.fromkeys(t.item(r, 0).data(DOC_ROLE) for r in selected_rows(t)) if d]
+
+
+_MUTED_ALL = {c: MUTED for c in range(8)}
 
 
 def open_document(path, notify):
@@ -173,15 +187,26 @@ class WaveField(QWidget):
         (0.86, 14, 430, -0.38, SAGE, 24),
     ]
 
+    FRAME_MS = 50         # 20 fps: the motion is slow, more frames only cost CPU
+
     def __init__(self, parent):
         super().__init__(parent)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self._t0 = time.monotonic()
         self.timer = QTimer(self)
-        self.timer.timeout.connect(self.update)
+        self.timer.setTimerType(Qt.PreciseTimer)
+        self.timer.timeout.connect(self._frame)
+
+    def _top(self):
+        """Highest point any wave can reach: only the band below it is ever repainted."""
+        return int(min(self.height() * base - amp * 1.4 - 2 for base, amp, *_ in self.LAYERS))
+
+    def _frame(self):
+        top = max(0, self._top())
+        self.update(0, top, self.width(), self.height() - top)
 
     def showEvent(self, e):
-        self.timer.start(33)
+        self.timer.start(self.FRAME_MS)
         super().showEvent(e)
 
     def hideEvent(self, e):
@@ -189,20 +214,17 @@ class WaveField(QWidget):
         super().hideEvent(e)
 
     def _wave(self, w, h, base, amp, length, speed, t):
-        path = QPainterPath()
         y0 = h * base
-        step = 8
+        step = 10
         k = 2 * math.pi / length
-
-        def y(x):
-            return (y0 + amp * math.sin(k * x + t * speed * 2 * math.pi)
-                    + amp * 0.35 * math.sin(k * 2.3 * x - t * speed * 3.1))
-
-        path.moveTo(0, y(0))
-        for x in range(step, w + step, step):
-            path.lineTo(x, y(x))
-        crest = QPainterPath(path)
-        path.lineTo(w, h)
+        a, b = t * speed * 2 * math.pi, t * speed * 3.1
+        sin = math.sin
+        pts = [QPointF(x, y0 + amp * sin(k * x + a) + amp * 0.35 * sin(k * 2.3 * x - b))
+               for x in range(0, w + step, step)]
+        crest = QPainterPath()
+        crest.addPolygon(QPolygonF(pts))
+        path = QPainterPath(crest)
+        path.lineTo(w + step, h)
         path.lineTo(0, h)
         path.closeSubpath()
         return path, crest, y0 - amp * 1.4
@@ -213,7 +235,7 @@ class WaveField(QWidget):
         w, h = self.width(), self.height()
         clip = QPainterPath()
         clip.addRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 30, 30)
-        p.setClipPath(clip)
+        p.setClipPath(clip)          # only the two bottom corners are inside the wave band
         t = time.monotonic() - self._t0
         for base, amp, length, speed, color, alpha in self.LAYERS:
             body, crest, top = self._wave(w, h, base, amp, length, speed, t)
@@ -477,6 +499,10 @@ class WelcomePage(QWidget):
         for i, c in enumerate(self.cards.values()):
             c.rise = win(1150 + 140 * i, 1850 + 140 * i)
             c.update()
+        # opacity effects render their widget off-screen on every repaint: switch them off once
+        # the entrance is over (the waves repaint behind these labels 20 times a second)
+        for fx in self._fades:
+            fx.setEnabled(ms < self.DURATION)
 
 
 # =====================
@@ -966,6 +992,7 @@ class BillsPage(QWidget):
         super().__init__()
         self.ledger, self.mode, self.notify = ledger, mode, notify
         self.manual = finance.MANUAL_ENTRY[mode]
+        self._paid = set()
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(16)
@@ -1023,16 +1050,17 @@ class BillsPage(QWidget):
         return f
 
     def refresh(self):
-        t = self.table
-        t.setRowCount(0)
         everything = self.ledger.bills()
         bills = self.ledger.bills(self._status_filter())
+        self._paid = {b.id for b in everything if b.paid_on}
+        paid_colors = _MUTED_ALL | {0: OK_GREEN}
+        rows = []
         for b in bills:
             st = b.status()
-            put_row(t, [st, b.supplier, b.number, b.category, money(b.amount),
-                        core.fmt_date(b.due), core.fmt_date(b.paid_on), b.notes], b.id,
-                    colors={0: STATUS_COLOR[st]} if st != finance.PAID else
-                    {c: MUTED for c in range(8)} | {0: OK_GREEN}, doc=b.source)
+            rows.append(([st, b.supplier, b.number, b.category, money(b.amount),
+                          core.fmt_date(b.due), core.fmt_date(b.paid_on), b.notes], b.id,
+                         {0: STATUS_COLOR[st]} if st != finance.PAID else paid_colors, b.source))
+        fill_table(self.table, rows)
         # counts on the filter pills: the page explains itself
         counts = {s: 0 for s in (finance.OVERDUE, finance.DUE_SOON, finance.OPEN, finance.PAID)}
         for b in everything:
@@ -1060,7 +1088,7 @@ class BillsPage(QWidget):
     def _sync(self):
         ids = set(selected_ids(self.table))
         self.btn_del.disarm()
-        paid = {b.id for b in self.ledger.bills() if b.paid_on}
+        paid = self._paid
         self.btn_paid.setVisible(bool(ids - paid))
         self.btn_unpaid.setVisible(bool(ids & paid))
         self.btn_del.setVisible(bool(ids))
@@ -1157,15 +1185,16 @@ class IncomePage(QWidget):
         self.refresh()
 
     def refresh(self):
-        t = self.table
-        t.setRowCount(0)
         items = self.ledger.incomes()
+        green = {3: OK_GREEN}
+        rows = []
         for i in items:
             vals = [core.fmt_date(i.received), i.source, i.category, money(i.amount),
                     "↻ yes" if i.recurring else "", i.notes]
             if not self.manual:
                 vals.append(os.path.basename(i.document) or "—")
-            put_row(t, vals, i.id, colors={3: OK_GREEN}, doc=i.document)
+            rows.append((vals, i.id, green, i.document))
+        fill_table(self.table, rows)
         today = date.today()
         month = sum(i.amount for i in items if (i.received.year, i.received.month)
                     == (today.year, today.month))

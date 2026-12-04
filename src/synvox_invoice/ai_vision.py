@@ -209,19 +209,11 @@ The buyer (destinatário / tomador / sacado) is NOT the fornecedor."""
 
 
 def _page_images(pdf_path, max_pages=MAX_PAGES):
-    from .ocr import render_pages
-    try:
-        import pypdfium2 as pdfium
-        n = len(pdfium.PdfDocument(pdf_path))
-    except Exception:
-        n = max_pages
-    imgs = render_pages(pdf_path, list(range(min(n, max_pages))), dpi=RENDER_DPI)
+    """First pages as base64 JPEGs, rendered straight at upload size (MAX_SIDE), one at a time."""
+    from .ocr import iter_pages, page_count
+    n = page_count(pdf_path) or max_pages
     out = []
-    for img in imgs:
-        img = img.convert("RGB")
-        scale = MAX_SIDE / max(img.size)
-        if scale < 1:
-            img = img.resize((int(img.width * scale), int(img.height * scale)))
+    for _, img in iter_pages(pdf_path, range(min(n, max_pages)), dpi=RENDER_DPI, max_side=MAX_SIDE):
         buf = io.BytesIO()
         img.save(buf, "JPEG", quality=86, optimize=True)
         out.append(base64.b64encode(buf.getvalue()).decode())

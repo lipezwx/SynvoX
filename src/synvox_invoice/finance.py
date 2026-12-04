@@ -160,6 +160,7 @@ class Ledger:
         if folder:
             os.makedirs(folder, exist_ok=True)
         self.db = sqlite3.connect(path)
+        self._cache = {}          # rows read since the last write; every write clears it
         self.db.executescript(SCHEMA)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(incomes)")}
         if "document" not in cols:                        # books made before 1.5
@@ -175,6 +176,22 @@ class Ledger:
     def close(self):
         self.db.close()
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def _commit(self):
+        """Every write goes through here, so cached reads can never be stale."""
+        self.db.commit()
+        self._cache.clear()
+
+    def _cached(self, key, load):
+        if key not in self._cache:
+            self._cache[key] = load()
+        return self._cache[key]
+
     # ---------- settings ----------
     def get(self, key, default=None):
         row = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
@@ -182,7 +199,7 @@ class Ledger:
 
     def set(self, key, value):
         self.db.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (key, str(value)))
-        self.db.commit()
+        self._commit()
 
     @property
     def opening_balance(self):
@@ -202,7 +219,7 @@ class Ledger:
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (supplier.strip(), str(number).strip(), round(float(amount), 2), _iso(issued), _iso(due),
              _iso(paid_on), category, source, notes))
-        self.db.commit()
+        self._commit()
         return cur.lastrowid
 
     def has_bill(self, supplier, number, amount):
@@ -230,12 +247,15 @@ class Ledger:
                              issued=core.parse_date(row[core.EMIS]), number=number,
                              category=category, source=source, notes=notes)
 
-    def bills(self, status=None, today=None):
+    def _load_bills(self):
         rows = self.db.execute(
             "SELECT id, supplier, number, amount, issued, due, paid_on, category, source, notes"
             " FROM bills ORDER BY paid_on IS NOT NULL, coalesce(due, '9999'), id").fetchall()
-        out = [Bill(r[0], r[1], r[2], r[3], _d(r[4]), _d(r[5]), _d(r[6]), r[7], r[8], r[9])
-               for r in rows]
+        return tuple(Bill(r[0], r[1], r[2], r[3], _d(r[4]), _d(r[5]), _d(r[6]), r[7], r[8], r[9])
+                     for r in rows)
+
+    def bills(self, status=None, today=None):
+        out = list(self._cached("bills", self._load_bills))
         if status:
             want = {status} if isinstance(status, str) else set(status)
             out = [b for b in out if b.status(today) in want]
@@ -244,7 +264,7 @@ class Ledger:
     def set_paid(self, bill_id, paid_on=None):
         """paid_on=None marks it unpaid again."""
         self.db.execute("UPDATE bills SET paid_on=? WHERE id=?", (_iso(paid_on), bill_id))
-        self.db.commit()
+        self._commit()
 
     def update_bill(self, bill_id, **fields):
         allowed = {"supplier", "number", "amount", "issued", "due", "paid_on", "category", "notes"}
@@ -258,11 +278,11 @@ class Ledger:
             vals.append(v)
         if sets:
             self.db.execute(f"UPDATE bills SET {', '.join(sets)} WHERE id=?", (*vals, bill_id))
-            self.db.commit()
+            self._commit()
 
     def delete_bill(self, bill_id):
         self.db.execute("DELETE FROM bills WHERE id=?", (bill_id,))
-        self.db.commit()
+        self._commit()
 
     # ---------- income ----------
     def add_income(self, source, amount, received=None, category="Other", recurring=False, notes="",
@@ -274,22 +294,28 @@ class Ledger:
             " VALUES (?, ?, ?, ?, ?, ?, ?)",
             (source.strip(), round(float(amount), 2), _iso(received or date.today()), category,
              int(bool(recurring)), notes, document or ""))
-        self.db.commit()
+        self._commit()
         return cur.lastrowid
 
-    def incomes(self):
+    def _load_incomes(self):
         rows = self.db.execute(
             "SELECT id, source, amount, received, category, recurring, notes, document FROM incomes"
             " ORDER BY received DESC, id DESC").fetchall()
-        return [Income(r[0], r[1], r[2], _d(r[3]), r[4], bool(r[5]), r[6], r[7]) for r in rows]
+        return tuple(Income(r[0], r[1], r[2], _d(r[3]), r[4], bool(r[5]), r[6], r[7]) for r in rows)
+
+    def incomes(self):
+        return list(self._cached("incomes", self._load_incomes))
 
     def delete_income(self, income_id):
         self.db.execute("DELETE FROM incomes WHERE id=?", (income_id,))
-        self.db.commit()
+        self._commit()
 
     # ---------- balance ----------
     def summary(self, today=None):
         today = today or date.today()
+        return self._cached(("summary", today), lambda: self._summary(today))
+
+    def _summary(self, today):
         month_start = today.replace(day=1)
         month_end = (month_start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
 
@@ -310,13 +336,13 @@ class Ledger:
         # forecast: recurring income that has not landed yet this month (by its usual day)
         expected = 0.0
         seen = set()
-        for i in incomes:
-            if not i.recurring or i.source.lower() in seen:
+        landed = {j.source.lower() for j in incomes if month_start <= j.received <= month_end}
+        for i in incomes:                                  # newest first: the latest amount counts
+            key = i.source.lower()
+            if not i.recurring or key in seen:
                 continue
-            seen.add(i.source.lower())
-            this_month = any(j.source.lower() == i.source.lower() and month_start <= j.received
-                             <= month_end for j in incomes)
-            if not this_month:
+            seen.add(key)
+            if key not in landed:
                 expected += i.amount
         due_by_end = sum(b.amount for b in unpaid if not b.due or b.due <= month_end)
         projected = balance + expected - due_by_end

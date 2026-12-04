@@ -20,6 +20,22 @@
   - Empty lists say what to do next; Overview tiles open their tab.
   - Personal Scan hides the AP-only fields (*Lançado por*, *Tipo operação*).
 - Books from 1.4 are upgraded in place (new `document` column on incomes).
+- **Python 3.15.** Runs and is tested on Python 3.10 to 3.15 (CI: 3.10, 3.14, 3.15, plus Windows), and the
+  installer is now built with 3.15. ONNX Runtime has no 3.15 wheels, so RapidOCR is only installed on 3.14
+  and older; a new **Windows OCR** engine (Windows.Media.Ocr, built into Windows 10/11) takes over as the
+  bundled offline reader. Dependencies use environment markers, so one `pip install -r requirements.txt` works
+  on every supported version. Fixed the `rapidocr-onnxruntime>=1.3` pin some mirrors couldn't satisfy.
+- **Faster.**
+  - Idle CPU: the ambient glow runs at 8 fps and stops while minimized (idle Overview ~22% → ~10% of a core;
+    minimized ~21% → ~2%); welcome waves at 20 fps, repainting only their own band (~56% → ~26%).
+  - Acrylic panels blit a pre-scaled blur instead of rescaling it on every repaint (table repaints ~20% faster).
+  - The ledger caches its reads until the next write: Overview summary 15 ms → 2 ms with 6,000 entries,
+    bill selection 24 ms → 4 ms; the monthly forecast is no longer quadratic in the number of incomes.
+  - Tables fill in one pass (Income tab with 3,000 rows: 258 ms → 128 ms); only the visible tab refreshes
+    after a new entry.
+  - AI reader: pages are rendered straight at upload size instead of 300 dpi then shrunk, and two PDFs are
+    read at the same time.
+  - OCR renders and reads pages one at a time; PDF handles are always closed; the app closes its book on exit.
 
 ## 1.4.0 (2026-12-02)
 

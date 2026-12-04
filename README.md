@@ -123,17 +123,21 @@ Many suppliers send scans or photos saved as PDF. Synvox reads these automatical
   the more complete reading wins.
 - **Engines** (best available is picked automatically):
   1. **Tesseract** with the Portuguese model, if installed (best accuracy on accents).
-  2. **RapidOCR**, bundled with the installer: offline, no setup, no internet.
+  2. **RapidOCR**: offline, no setup. Needs Python 3.14 or older (ONNX Runtime has no 3.15 wheels yet).
+  3. **Windows OCR**, built into Windows 10/11 and used by the 3.15 installer: offline, nothing to download.
+     It reads Portuguese when the *Português (Brasil)* language is installed in Windows, otherwise your
+     display language.
 - **OCR-aware parsing**: look-alike characters inside numbers are fixed (`O`→`0`, `l`→`1`, `S`→`5`), and an access
   key with a single misread digit is repaired using its check digit, but only when exactly one fix is valid.
 - **In the app**: rows read with OCR are tagged `· OCR` in the *Source PDF* column and show a "double-check" hint.
   The **OCR** switch next to the filters turns it off (scanned PDFs are then rejected with a clear message).
-- **Speed**: about 1 to 2 s per page with Tesseract, 5 to 10 s with RapidOCR (the first file also loads the models).
+- **Speed**: about 1 to 2 s per page with Tesseract or Windows OCR, 5 to 10 s with RapidOCR (the first file also
+  loads the models). Pages are rendered and read one at a time, so long scans don't pile up in memory.
 
 | Setting | Effect |
 |---|---|
 | `SYNVOX_OCR=0` | Disable OCR entirely |
-| `SYNVOX_OCR_ENGINE=tesseract` or `rapidocr` | Force one engine (default `auto`) |
+| `SYNVOX_OCR_ENGINE=tesseract`, `rapidocr`, `windows` or `builtin` | Force one engine (default `auto`; `builtin` = RapidOCR or Windows OCR, never an external program) |
 | `SYNVOX_TESSERACT=C:\path\tesseract.exe` | Point to a Tesseract install in a custom location |
 
 To use Tesseract on Windows, install it from [UB Mannheim](https://github.com/UB-Mannheim/tesseract/wiki) and tick
@@ -174,7 +178,8 @@ pip install -r requirements.txt
 python -m synvox_invoice        # with PYTHONPATH=src, or: pip install -e .
 ```
 
-Optional: `pip install PyMuPDF` for better text layout on difficult PDFs, and Tesseract (+ `por` language pack) for the most accurate OCR. Both are used automatically when present.
+Works on **Python 3.10 to 3.15**. Optional: `pip install PyMuPDF` for better text layout on difficult PDFs, and
+Tesseract (+ `por` language pack) for the most accurate OCR. Both are used automatically when present.
 
 ## Build the installer yourself
 
@@ -192,7 +197,9 @@ Steps: find Python 3.12 → build venv (`.venv-build`) → tests → icons and i
 `--selftest`** → Inno Setup (`installer/synvox.iss`). The version comes from `src/synvox_invoice/__init__.py`.
 Output: `installer\Output\Synvox-Invoice-Extractor-Setup-<version>.exe`.
 
-Python 3.13+ won't work yet: RapidOCR/ONNX Runtime don't ship wheels for it.
+The installer is built with **Python 3.15** (3.10 to 3.14 work too). On 3.15 the bundled offline OCR is
+Windows' own engine; builds made with 3.14 or older also bundle RapidOCR, because ONNX Runtime has no 3.15
+wheels yet.
 
 **Releases:** every push to `main` builds the installer on GitHub Actions (downloadable from the run's
 *Artifacts*). When `__version__` has no release yet, the workflow publishes release `v<version>` with

@@ -9,12 +9,34 @@ description = "Synvox: scan invoice PDFs, keep company or personal bills, income
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-dependencies = ["PySide6>=6.7", "pypdf>=4.0", "openpyxl>=3.1", "pillow>=10.0",
-                "pypdfium2>=4.30", "rapidocr-onnxruntime>=1.3"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Operating System :: Microsoft :: Windows",
+    "Environment :: Win32 (MS Windows)",
+    "Topic :: Office/Business :: Financial :: Accounting",
+]
+dependencies = [
+    "PySide6>=6.8", "pypdf>=5.0", "openpyxl>=3.1", "pillow>=11.0", "pypdfium2>=4.30",
+    # offline OCR: RapidOCR where ONNX Runtime has wheels (<= 3.14), Windows OCR on any version
+    'rapidocr-onnxruntime>=1.4; python_version < "3.15"',
+    'winrt-runtime>=3.0; sys_platform == "win32"',
+    'winrt-Windows.Foundation>=3.0; sys_platform == "win32"',
+    'winrt-Windows.Foundation.Collections>=3.0; sys_platform == "win32"',
+    'winrt-Windows.Globalization>=3.0; sys_platform == "win32"',
+    'winrt-Windows.Graphics.Imaging>=3.0; sys_platform == "win32"',
+    'winrt-Windows.Media.Ocr>=3.0; sys_platform == "win32"',
+    'winrt-Windows.Storage.Streams>=3.0; sys_platform == "win32"',
+]
 
 [project.optional-dependencies]
 pymupdf = ["PyMuPDF>=1.24"]
-dev = ["pytest>=8.0", "pyinstaller>=6.6"]
+dev = ["pytest>=8.0", "pyinstaller>=6.16"]
 
 [project.gui-scripts]
 synvox-invoice = "synvox_invoice.__main__:main"
