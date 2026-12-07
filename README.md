@@ -41,8 +41,8 @@ computer. *Switch space* in the top bar goes back to the welcome screen; Synvox 
 
 | Tab | What it does |
 |---|---|
-| **Overview** | Where you stand: balance (starting balance + income − bills paid), this month in/out, bills to pay, end-of-month forecast, a 6-month chart, what's coming up, and **Export report XLSX**. The *This month* and *Bills to pay* tiles open their tabs. |
-| **Bills** | What you owe, with status: *Overdue*, *Due soon* (7 days), *Open*, *Paid*. Filter pills show a count each. Select a bill and only the actions that apply appear (*Mark paid*, *Mark unpaid*, *Open document*, *Delete*). Double-click switches paid / unpaid. |
+| **Overview** | **Today**, in plain words: a headline for the day, what's overdue or due this week, this month in/out, money still expected and where the month should end, next to your **balance** and what you can **safely spend per day** until the month ends. **Where it goes**: a ring of this month's bills by category (hover a slice or a legend row). **Coming up**: the next bills with "In 3 days" / "2 days late". Starting balance and **Export report XLSX** sit in one quiet line at the bottom. |
+| **Bills** | What you owe, with status: *Overdue*, *Due soon* (7 days), *Open*, *Paid*. Filter pills show a count each; a *When* column says it in words (*Today*, *In 3 days*, *2 days late*, *Paid 03/12*). Select a bill and only the actions that apply appear (*Mark paid*, *Mark unpaid*, *Category ▾*, *Open document*, *Delete*). Double-click switches paid / unpaid. |
 | **Income** | What came in. Turn on *Repeats every month* for salary and other regular income so it counts toward the forecast. |
 | **Scan** | The invoice extractor: drop PDFs, review the table, then **Add to bills** (pick a category) or, in Company mode, **Export XLSX** to the *Contas a Pagar* model. The same bill scanned twice (supplier + number + amount) is skipped. |
 
@@ -57,6 +57,21 @@ The **New entry** sheet asks for the amount first, then who / where from, the da
 forgiving: `15` means the 15th of this month, `15/01` January 15, and *Today*, *In 7 days* or *Yesterday* are one
 click. A sentence at the bottom says what will happen before you press *Add* (for example
 "Enel · R$ 212,40 goes in Bills as Due soon, due 09/12/2026").
+
+#### Smart categories
+
+Synvox files bills and income for you, in two layers:
+
+1. **What you did before.** Move an entry with *Category ▾* and the next entry with the same name lands there
+   too (names match without accents or case: *ENEL Distribuição* = *enel distribuicao*).
+2. **Built-in rules** for Brazilian names: Enel, Sabesp, Vivo → *Utilities*; iFood → *Dining*; Netflix,
+   Spotify → *Subscriptions*; USF, faculdade → *Education*; Unimed, Drogasil → *Health*; aluguel,
+   condomínio → *Housing*; salário → *Salary*; CDB, dividendos → *Investments*. Company books: CT-e,
+   transportadora → *Freight*; DARF, ICMS, DAS → *Taxes*; folha, FGTS → *Payroll*…
+
+The New entry sheet picks the category as you type the name (*✦ auto*), until you choose one yourself. Scan's
+**Auto category** does the same for each scanned bill. Entries already sitting in *Other* get a one-click
+**✦ Sort from Other** on Overview.
 
 #### Learn it once
 
@@ -208,7 +223,8 @@ the installer attached, so bumping the version is all it takes to ship.
 src/synvox_invoice/
   core.py        PDF text extraction, field parsing, XLSX export (no GUI code)
   ocr.py         OCR engines (Tesseract, RapidOCR), page rendering, OCR text clean-up
-  finance.py     ledger: bills, income, balance, forecast, report export (SQLite, no GUI code)
+  finance.py     ledger: bills, income, balance, forecast, daily brief, report export (SQLite, no GUI code)
+  categorize.py  smart categories: keyword rules for Brazilian bills and income (no GUI code)
   app.py         Qt window, glass buttons, drop zone, review table, mode switching
   finance_ui.py  welcome screen (waves, handwriting), tab bar, New entry sheet, Bills / Income / Overview
   theme.py       Synvox design tokens (Ink/Cream tonal ramp), type scale and stylesheet

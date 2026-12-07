@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.6.0 (2026-12-07)
+
+- **Today, in plain words.** Overview opens with a daily summary: the date in handwriting, one headline
+  ("All calm. You're on track.", "1 bill overdue. Start there."), what's overdue or due this week, this month in
+  and out, income still expected, and where the month should end. Beside it: your balance and what you can
+  **safely spend per day** until the month ends (*daily headroom* in Company books).
+- **Where it goes.** The 6-month bar chart is replaced by a ring of this month's bills by category, with a
+  legend and percentages. Hover a slice or a legend row to read it in the middle of the ring.
+- **Smart categories.** Entries are filed by name: first by what you chose before for the same name, then by
+  built-in rules for Brazilian bills and income (Enel → Utilities, iFood → Dining, DARF → Taxes, CT-e →
+  Freight…). The New entry sheet picks it as you type (*✦ auto*); Scan has **Auto category**; Bills and
+  Income have **Category ▾** to move selected rows; Overview offers **✦ Sort from Other** for old entries.
+  New personal categories: *Dining*, *Leisure*.
+- **The sea, everywhere.** The welcome waves now run behind the whole app: lively on the welcome screen,
+  then lower, slower and fainter inside a space, and blurred through the acrylic cards. Only the band the
+  waves reach repaints, at a lower frame rate in a space.
+- **Bigger, easier to read.** One UI scale (`theme.UI_SCALE`, 1.12) grows every text; fields, buttons, tabs
+  and table rows are taller. Tables say dates in words (*In 3 days*, *2 days late*, *Paid 03/12*), show a
+  colour dot per category, and drop low-priority columns (Notes, Number) instead of cutting them when the
+  window is narrow. The large title steps down on narrow windows.
+- **Handwriting in more places.** Greeting, Today's date, card titles, New entry title and empty states use
+  the Caveat hand.
+
 ## 1.5.0 (2026-12-04)
 
 - **New welcome screen.** "Welcome to Synvox" writes itself in by hand (Caveat, SIL OFL, bundled) over a slow,
