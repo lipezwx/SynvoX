@@ -2,6 +2,13 @@
 
 ## 1.6.0 (2026-12-07)
 
+- **Installers for Windows, macOS and Linux.** Each release now ships a Windows setup `.exe`, a macOS `.dmg`
+  (Apple silicon) and, for Linux, a `.deb` and an `.AppImage`. GitHub Actions builds all of them, runs each bundled
+  app's self-test, and publishes them together.
+- **Fixed: bundled builds didn't start.** PyInstaller ran `__main__.py` directly, where its package-relative
+  imports fail; the windowed app then sat on an error dialog (why earlier CI builds timed out and no installer
+  was attached to a release). The bundle now starts from `installer/launch.py`.
+
 - **Today, in plain words.** Overview opens with a daily summary: the date in handwriting, one headline
   ("All calm. You're on track.", "1 bill overdue. Start there."), what's overdue or due this week, this month in
   and out, income still expected, and where the month should end. Beside it: your balance and what you can

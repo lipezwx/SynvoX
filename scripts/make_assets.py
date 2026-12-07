@@ -138,6 +138,9 @@ if __name__ == "__main__":
     big.save(os.path.join(OUT, "synvox_icon.png"))
     big.save(os.path.join(OUT, "synvox_icon.ico"),
              sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    # macOS app icon (the .app bundle and the .dmg)
+    big_mac = icon(1024)
+    big_mac.save(os.path.join(OUT, "synvox_icon.icns"))
     logo().save(os.path.join(OUT, "synvox_logo.png"))
     chevron().save(os.path.join(OUT, "chevron.png"))
     with open(os.path.join(OUT, "synvox_icon.svg"), "w", encoding="utf-8") as f:

@@ -166,14 +166,16 @@ OCR output is never perfect on poor scans: always review the highlighted cells b
 *Remove selected*, *Clear all* and *Export XLSX* only light up when they have something to act on.
 The window can be resized by dragging its bottom-right corner.
 
-## Install (Windows)
+## Install
 
-1. Open the [latest release](https://github.com/lipezwx/SynvoX/releases/latest).
-2. Download **`Synvox-Invoice-Extractor-Setup-1.3.0.exe`** and run it.
+Open the [latest release](https://github.com/lipezwx/SynvoX/releases/latest) and pick the file for your system:
 
-It installs per user by default, adds a Start Menu entry and an optional desktop shortcut, and has a normal
-uninstaller. The installer is not code-signed yet, so Windows SmartScreen may show a warning the first time:
-choose **More info → Run anyway**.
+| System | File | How |
+|---|---|---|
+| **Windows 10/11** (x64) | `Synvox-Invoice-Extractor-Setup-<version>.exe` | Run it. Installs per user (no admin), Start Menu entry, optional desktop shortcut, normal uninstaller. Not code-signed yet: if SmartScreen warns, choose **More info → Run anyway**. |
+| **macOS 12+** (Apple silicon) | `Synvox-Invoice-Extractor-<version>-macOS-arm64.dmg` | Open it and drag the app to *Applications*. Not notarized yet: the first time, right-click the app → **Open** (or *System Settings → Privacy & Security → Open Anyway*). |
+| **Linux** Debian / Ubuntu (x86_64) | `synvox-invoice-extractor_<version>_amd64.deb` | `sudo apt install ./synvox-invoice-extractor_<version>_amd64.deb` · adds a menu entry and the `synvox-invoice-extractor` command. |
+| **Linux** any distro (x86_64) | `Synvox-Invoice-Extractor-<version>-x86_64.AppImage` | `chmod +x` it and run it. Needs `libfuse2` (or run with `--appimage-extract-and-run`). |
 
 ## Run from source
 
@@ -186,27 +188,23 @@ python -m synvox_invoice        # with PYTHONPATH=src, or: pip install -e .
 
 Optional: `pip install PyMuPDF` for better text layout on difficult PDFs, and Tesseract (+ `por` language pack) for the most accurate OCR. Both are used automatically when present.
 
-## Build the installer yourself
+## Build the installers yourself
 
-**Easiest:** double-click `BUILD-INSTALLER.bat`. It installs Python 3.12 and Inno Setup with winget if
-they're missing, builds and self-tests the app, and opens `installer\Output` with the finished setup `.exe`.
+Every build bundles the app with PyInstaller (`installer/synvox.spec`, entry `installer/launch.py`), then
+**runs the bundled app with `--selftest`** and stops if it doesn't start. Use Python 3.10–3.12 (RapidOCR /
+ONNX Runtime have no 3.13 wheels yet). The version comes from `src/synvox_invoice/__init__.py`; output goes
+to `installer/Output/`.
 
-Manual route (Python 3.12 and [Inno Setup 6.3+](https://jrsoftware.org/isdl.php)):
+| System | Command | Needs | Output |
+|---|---|---|---|
+| Windows | double-click `BUILD-INSTALLER.bat`, or `.\installer\build_installer.ps1` (`-SkipTests`, `-Clean`) | Python 3.12, [Inno Setup 6.3+](https://jrsoftware.org/isdl.php) (the .bat installs both with winget) | `Synvox-Invoice-Extractor-Setup-<version>.exe` |
+| macOS | `pip install -r requirements-dev.txt && installer/build_macos.sh` | Xcode command-line tools | `…-macOS-<arch>.dmg` (ad-hoc signed; set `MACOS_SIGN_IDENTITY` for a Developer ID) |
+| Linux | `pip install -r requirements-dev.txt && installer/build_linux.sh` | `dpkg-deb`; `appimagetool` for the AppImage (`SKIP_APPIMAGE=1` to skip) | `.deb` and `.AppImage` |
 
-```powershell
-.\installer\build_installer.ps1            # add -SkipTests to go faster, -Clean to rebuild the venv
-```
-
-Steps: find Python 3.12 → build venv (`.venv-build`) → tests → icons and installer art
-(`scripts/make_assets.py`) → PyInstaller (`installer/synvox.spec`) → **run the bundled exe with
-`--selftest`** → Inno Setup (`installer/synvox.iss`). The version comes from `src/synvox_invoice/__init__.py`.
-Output: `installer\Output\Synvox-Invoice-Extractor-Setup-<version>.exe`.
-
-Python 3.13+ won't work yet: RapidOCR/ONNX Runtime don't ship wheels for it.
-
-**Releases:** every push to `main` builds the installer on GitHub Actions (downloadable from the run's
-*Artifacts*). When `__version__` has no release yet, the workflow publishes release `v<version>` with
-the installer attached, so bumping the version is all it takes to ship.
+**Releases:** every push to `main` builds and self-tests all three on GitHub Actions (each run keeps them
+under *Artifacts*). When `__version__` has no release yet, the workflow publishes release `v<version>` with
+every installer attached, so bumping the version is all it takes to ship. To release from another branch:
+*Actions → Build → Run workflow*, with **publish** on.
 
 ## Configuration
 
@@ -231,7 +229,7 @@ src/synvox_invoice/
   paths.py       asset and per-user data locations
   assets/        logo, icon (svg / png / ico), combo-box chevron, Caveat handwriting font (SIL OFL)
 tests/           pytest suite: extraction, OCR (builds a scanned PDF on the fly), finance ledger
-installer/       PyInstaller spec, Inno Setup script, build script
+installer/       PyInstaller spec + launcher, Windows (Inno Setup), macOS (.dmg) and Linux (.deb, AppImage) builds
 scripts/         make_assets.py (generates the logo and icons)
 docs/            brand guide, screenshot
 ```
