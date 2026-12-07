@@ -55,16 +55,25 @@ SOFT = mix(INK, CREAM, 0.74)     # secondary text
 DANGER = QColor("#E0785A")       # warm terracotta, readable on ink
 
 # ---- type scale (px) ---------------------------------------------
+# Every size below (and every literal size passed to font()) is multiplied by UI_SCALE, so the
+# whole app grows or shrinks in one place. 1.12 = the 1.6 "bigger type" pass.
+UI_SCALE = 1.12
 T_LARGE = 40      # screen title
 T_TITLE = 24      # card titles, counts
 T_BODY = 16       # inputs, buttons, table
 T_CAPTION = 13    # hints, column headers
 
+
+def px(v):
+    """A design size (px at scale 1) at the current UI scale."""
+    return round(v * UI_SCALE)
+
+
 # ---- shape --------------------------------------------------------
 R_CARD = 28
-R_FIELD = 23      # half of the 46px field height: a pill
-FIELD_H = 46
-BTN_H = 46
+FIELD_H = 52
+R_FIELD = FIELD_H // 2    # a pill
+BTN_H = 50
 
 FONT_FAMILIES = ["SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Inter",
                  "Helvetica Neue", "Arial"]
@@ -86,7 +95,7 @@ HAND_FALLBACK = ["Segoe Print", "Bradley Hand", "Noteworthy", "Comic Neue"]
 _hand_family = None
 
 
-def hand_font(px):
+def hand_font(size):
     """Handwriting face for the welcome screen: Caveat (SIL OFL, bundled in assets/).
     Loaded on first use, because the font database needs a running QApplication."""
     global _hand_family
@@ -96,13 +105,13 @@ def hand_font(px):
         fams = QFontDatabase.applicationFontFamilies(fid) if fid >= 0 else []
         _hand_family = fams[0] if fams else ""
     fams = ([_hand_family] if _hand_family else []) + HAND_FALLBACK
-    return font(px, QFont.DemiBold, fams)
+    return font(size, QFont.DemiBold, fams)
 
 
-def font(px, weight=QFont.Normal, families=FONT_FAMILIES):
+def font(size, weight=QFont.Normal, families=FONT_FAMILIES):
     f = QFont()
     f.setFamilies(families)
-    f.setPixelSize(px)
+    f.setPixelSize(px(size))
     f.setWeight(weight)
     return f
 
@@ -123,7 +132,7 @@ QLineEdit, QComboBox {{
     border-radius: {R_FIELD}px;
     padding: 0 20px;
     min-height: {FIELD_H - 2}px;
-    font-size: {T_BODY}px;
+    font-size: {px(T_BODY)}px;
     selection-background-color: {SAGE.name()};
     selection-color: {INK.name()};
 }}
@@ -134,9 +143,9 @@ QLineEdit:focus, QComboBox:focus {{
     padding: 0 19px;
 }}
 QLineEdit#amount {{
-    font-size: 30px; font-weight: 700; border-radius: 32px; padding: 0 24px; min-height: 64px;
+    font-size: {px(30)}px; font-weight: 700; border-radius: 36px; padding: 0 24px; min-height: 70px;
 }}
-QLineEdit#amount:focus {{ padding: 0 23px; min-height: 62px; }}
+QLineEdit#amount:focus {{ padding: 0 23px; min-height: 68px; }}
 QComboBox::drop-down {{ border: none; width: 40px; }}
 QComboBox::down-arrow {{ image: url({CHEVRON}); width: 14px; height: 14px; }}
 QComboBox QAbstractItemView {{
@@ -145,6 +154,16 @@ QComboBox QAbstractItemView {{
     padding: 6px; outline: 0;
     selection-background-color: {css(CREAM, 0.16)}; selection-color: {CREAM_HI.name()};
 }}
+
+QMenu {{
+    background: {SURFACE_HI.name()}; color: {CREAM.name()};
+    border: 1px solid {LINE.name()}; border-radius: 16px; padding: 8px;
+    font-size: {px(T_BODY)}px;
+}}
+QMenu::item {{ padding: 9px 26px 9px 18px; border-radius: 10px; }}
+QMenu::item:selected {{ background: {css(CREAM, 0.12)}; color: {CREAM_HI.name()}; }}
+QMenu::item:disabled {{ color: {MUTED.name()}; }}
+QMenu::separator {{ height: 1px; background: {LINE.name()}; margin: 6px 10px; }}
 
 QTableWidget {{
     background: transparent;
@@ -158,13 +177,13 @@ QTableWidget {{
 }}
 QTableWidget::item {{ padding: 0 12px; }}
 QTableWidget QLineEdit {{
-    border-radius: 12px; padding: 0 10px; min-height: 34px; font-size: {T_BODY}px;
+    border-radius: 12px; padding: 0 10px; min-height: 38px; font-size: {px(T_BODY)}px;
 }}
 QHeaderView {{ background: transparent; }}
 QHeaderView::section {{
     background: transparent; color: {MUTED.name()}; border: none;
     border-bottom: 1px solid {css(CREAM, 0.14)};
-    padding: 0 12px; font-size: {T_CAPTION}px; font-weight: 600;
+    padding: 0 12px; font-size: {px(T_CAPTION)}px; font-weight: 600;
 }}
 QTableCornerButton::section {{ background: transparent; border: none; }}
 

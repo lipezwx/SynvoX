@@ -9,7 +9,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from . import core
+from . import categorize, core
 
 MODES = {
     "company": "Company",
@@ -18,8 +18,8 @@ MODES = {
 
 BILL_CATEGORIES = {
     "company": ["Suppliers", "Freight", "Services", "Taxes", "Payroll", "Rent", "Utilities", "Other"],
-    "personal": ["Housing", "Utilities", "Groceries", "Transport", "Health", "Education",
-                 "Subscriptions", "Credit card", "Other"],
+    "personal": ["Housing", "Utilities", "Groceries", "Dining", "Transport", "Health", "Education",
+                 "Subscriptions", "Leisure", "Credit card", "Other"],
 }
 INCOME_CATEGORIES = {
     "company": ["Sales", "Services", "Financial", "Other"],
@@ -153,9 +153,35 @@ class Summary:
                             # plus recurring income still expected this month
 
 
+@dataclass
+class Brief:
+    """The daily summary on Overview: one headline, a few short lines, and the daily allowance."""
+    date_label: str         # "Monday, 7 December"
+    headline: str
+    lines: list             # [(text, tone)], tone in "good" | "warn" | "bad" | "info"
+    mood: str               # overall tone of the day, same values
+    balance: float          # money available right now
+    projected: float        # where the month should end
+    safe_per_day: float     # what can be spent per day until the month ends (0 when short)
+    days_left: int          # days left in the month, today included
+    expected: float         # recurring income still expected this month
+    untidy: int             # entries in "Other" that the rules or your history can sort
+
+
+_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+           "October", "November", "December"]
+BILL_KIND, INCOME_KIND = categorize.BILL, categorize.INCOME
+
+
+def _r(v):
+    return "R$ " + core.fmt_money(v)
+
+
 class Ledger:
-    def __init__(self, path):
+    def __init__(self, path, mode="personal"):
         self.path = path
+        self.mode = mode
         folder = os.path.dirname(path)
         if folder:
             os.makedirs(folder, exist_ok=True)
@@ -170,7 +196,7 @@ class Ledger:
     def for_mode(cls, mode, folder):
         if mode not in MODES:
             raise ValueError(f"unknown mode {mode!r}")
-        return cls(os.path.join(folder, f"ledger_{mode}.db"))
+        return cls(os.path.join(folder, f"ledger_{mode}.db"), mode)
 
     def close(self):
         self.db.close()
@@ -287,6 +313,69 @@ class Ledger:
         self.db.execute("DELETE FROM incomes WHERE id=?", (income_id,))
         self.db.commit()
 
+    # ---------- categories ----------
+    def _history(self, kind):
+        if kind == BILL_KIND:
+            return self.db.execute("SELECT supplier, category FROM bills").fetchall()
+        return self.db.execute("SELECT source, category FROM incomes").fetchall()
+
+    def suggest_category(self, name, kind, extra=""):
+        """(category, how) for a new entry called `name`; how is "learned" (you filed this name
+        under that category before), "rule" (keyword rules) or None (no idea: keep the default)."""
+        key = categorize.name_key(name)
+        if key:
+            votes = {}
+            for n, cat in self._history(kind):
+                if cat != "Other" and categorize.name_key(n) == key:
+                    votes[cat] = votes.get(cat, 0) + 1
+            if votes:
+                return max(votes.items(), key=lambda kv: kv[1])[0], "learned"
+        cat = categorize.rule_category(name, kind, self.mode, extra)
+        valid = (BILL_CATEGORIES if kind == BILL_KIND else INCOME_CATEGORIES)[self.mode]
+        if cat in valid:
+            return cat, "rule"
+        return None, None
+
+    def set_category(self, kind, ids, category):
+        table = "bills" if kind == BILL_KIND else "incomes"
+        self.db.executemany(f"UPDATE {table} SET category=? WHERE id=?", [(category, i) for i in ids])
+        self.db.commit()
+
+    def tidy_suggestions(self):
+        """[(kind, id, name, category)] for entries filed under "Other" that can be sorted."""
+        out = []
+        for kind, rows in ((BILL_KIND, [(b.id, b.supplier, b.notes) for b in self.bills()
+                                        if b.category == "Other"]),
+                           (INCOME_KIND, [(i.id, i.source, i.notes) for i in self.incomes()
+                                          if i.category == "Other"])):
+            for id_, name, notes in rows:
+                cat, _how = self.suggest_category(name, kind, notes)
+                if cat and cat != "Other":
+                    out.append((kind, id_, name, cat))
+        return out
+
+    def apply_tidy(self):
+        todo = self.tidy_suggestions()
+        for kind, id_, _name, cat in todo:
+            self.set_category(kind, [id_], cat)
+        return len(todo)
+
+    def spending_by_category(self, today=None):
+        """[(category, total)] for this month's bills, biggest first: bills paid this month,
+        plus bills still unpaid that are due this month or already overdue."""
+        today = today or date.today()
+        month_start = today.replace(day=1)
+        month_end = (month_start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        totals = {}
+        for b in self.bills():
+            if b.paid_on:
+                inside = month_start <= b.paid_on <= month_end
+            else:
+                inside = bool(b.due) and b.due <= month_end
+            if inside:
+                totals[b.category] = totals.get(b.category, 0.0) + b.amount
+        return sorted(totals.items(), key=lambda kv: -kv[1])
+
     # ---------- balance ----------
     def summary(self, today=None):
         today = today or date.today()
@@ -307,17 +396,8 @@ class Ledger:
         month_income = sum(i.amount for i in incomes if month_start <= i.received <= month_end)
         month_paid = sum(b.amount for b in bills if b.paid_on and month_start <= b.paid_on <= month_end)
 
-        # forecast: recurring income that has not landed yet this month (by its usual day)
-        expected = 0.0
-        seen = set()
-        for i in incomes:
-            if not i.recurring or i.source.lower() in seen:
-                continue
-            seen.add(i.source.lower())
-            this_month = any(j.source.lower() == i.source.lower() and month_start <= j.received
-                             <= month_end for j in incomes)
-            if not this_month:
-                expected += i.amount
+        # forecast: recurring income that has not landed yet this month
+        expected = sum(i.amount for i in self.expected_income(today))
         due_by_end = sum(b.amount for b in unpaid if not b.due or b.due <= month_end)
         projected = balance + expected - due_by_end
 
@@ -327,6 +407,97 @@ class Ledger:
             overdue_total=sum(b.amount for b in overdue), overdue_count=len(overdue),
             due_soon_total=sum(b.amount for b in soon), due_soon_count=len(soon),
             month_income=month_income, month_paid=month_paid, projected=projected)
+
+    def expected_income(self, today=None):
+        """Recurring income not received yet this month (by source)."""
+        today = today or date.today()
+        month_start = today.replace(day=1)
+        month_end = (month_start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        incomes = self.incomes()
+        out, seen = [], set()
+        for i in incomes:
+            k = i.source.lower()
+            if not i.recurring or k in seen:
+                continue
+            seen.add(k)
+            if not any(j.source.lower() == k and month_start <= j.received <= month_end
+                       for j in incomes):
+                out.append(i)
+        return out
+
+    def daily_brief(self, today=None):
+        """Plain-language status of the books for today (see Brief)."""
+        today = today or date.today()
+        s = self.summary(today)
+        month_start = today.replace(day=1)
+        month_end = (month_start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        days_left = (month_end - today).days + 1
+        bills, incomes = self.bills(), self.incomes()
+        untidy = len(self.tidy_suggestions())
+        label = f"{_DAYS[today.weekday()]}, {today.day} {_MONTHS[today.month - 1]}"
+        expected = self.expected_income(today)
+        exp_total = sum(i.amount for i in expected)
+
+        if not bills and not incomes:
+            return Brief(label, "A clean slate.",
+                         [("Add what comes in and what you owe; the summary fills itself in.",
+                           "info")], "info", s.balance, s.projected, 0.0, days_left, 0.0, 0)
+
+        unpaid = [b for b in bills if not b.paid_on]
+        overdue = [b for b in unpaid if b.status(today) == OVERDUE]
+        today_due = [b for b in unpaid if b.due == today]
+        week = [b for b in unpaid if b.due and today <= b.due <= today + timedelta(days=DUE_SOON_DAYS)]
+        safe = max(0.0, s.projected) / max(1, days_left)
+
+        lines = []
+        if overdue:
+            lines.append((f"{len(overdue)} overdue · {_r(sum(b.amount for b in overdue))} "
+                          f"(oldest: {overdue[0].supplier}, {overdue[0].due:%d/%m})", "bad"))
+        if week:
+            nxt = week[0]
+            when = "today" if nxt.due == today else f"{nxt.due:%d/%m}"
+            lines.append((f"Due this week: {len(week)} bill{'s' if len(week) != 1 else ''}, "
+                          f"{_r(sum(b.amount for b in week))} · next is {nxt.supplier}, {when}",
+                          "warn"))
+        elif not overdue:
+            lines.append(("Nothing due in the next 7 days", "good"))
+        spend = self.spending_by_category(today)
+        if spend:
+            total = sum(v for _c, v in spend)
+            top, top_v = spend[0]
+            if top == "Other" and len(spend) > 1:
+                where = f"{round(100 * top_v / total)}% still sits in Other"
+            else:
+                where = f"biggest is {top} ({round(100 * top_v / total)}%)"
+            lines.append((f"This month: {_r(s.month_income)} in, {_r(total)} in bills · {where}",
+                          "info"))
+        if exp_total:
+            names = ", ".join(i.source for i in expected[:2])
+            lines.append((f"Still expecting {_r(exp_total)} ({names})", "info"))
+        if s.projected < 0:
+            lines.append((f"After this month's bills you'd be {_r(-s.projected)} short", "bad"))
+        else:
+            lines.append((f"Month should end around {_r(s.projected)} once every bill is paid",
+                          "good"))
+
+        if overdue:
+            headline = f"{len(overdue)} bill{'s' if len(overdue) != 1 else ''} overdue. Start there."
+            mood = "bad"
+        elif s.projected < 0:
+            headline = "Heads up: this month ends short."
+            mood = "bad"
+        elif today_due:
+            headline = f"{today_due[0].supplier} is due today."
+            mood = "warn"
+        elif week:
+            headline = "A few bills this week, all covered." if s.projected >= 0 else \
+                "A few bills this week."
+            mood = "warn"
+        else:
+            headline = "All calm. You're on track."
+            mood = "good"
+        return Brief(label, headline, lines, mood, s.balance, s.projected, safe, days_left,
+                     exp_total, untidy)
 
     def monthly(self, months=6, today=None):
         """[(label 'MM/YYYY', income, paid)] for the last `months` months, oldest first."""

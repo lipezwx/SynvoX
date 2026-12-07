@@ -41,8 +41,8 @@ computer. *Switch space* in the top bar goes back to the welcome screen; Synvox 
 
 | Tab | What it does |
 |---|---|
-| **Overview** | Where you stand: balance (starting balance + income − bills paid), this month in/out, bills to pay, end-of-month forecast, a 6-month chart, what's coming up, and **Export report XLSX**. The *This month* and *Bills to pay* tiles open their tabs. |
-| **Bills** | What you owe, with status: *Overdue*, *Due soon* (7 days), *Open*, *Paid*. Filter pills show a count each. Select a bill and only the actions that apply appear (*Mark paid*, *Mark unpaid*, *Open document*, *Delete*). Double-click switches paid / unpaid. |
+| **Overview** | **Today**, in plain words: a headline for the day, what's overdue or due this week, this month in/out, money still expected and where the month should end, next to your **balance** and what you can **safely spend per day** until the month ends. **Where it goes**: a ring of this month's bills by category (hover a slice or a legend row). **Coming up**: the next bills with "In 3 days" / "2 days late". Starting balance and **Export report XLSX** sit in one quiet line at the bottom. |
+| **Bills** | What you owe, with status: *Overdue*, *Due soon* (7 days), *Open*, *Paid*. Filter pills show a count each; a *When* column says it in words (*Today*, *In 3 days*, *2 days late*, *Paid 03/12*). Select a bill and only the actions that apply appear (*Mark paid*, *Mark unpaid*, *Category ▾*, *Open document*, *Delete*). Double-click switches paid / unpaid. |
 | **Income** | What came in. Turn on *Repeats every month* for salary and other regular income so it counts toward the forecast. |
 | **Scan** | The invoice extractor: drop PDFs, review the table, then **Add to bills** (pick a category) or, in Company mode, **Export XLSX** to the *Contas a Pagar* model. The same bill scanned twice (supplier + number + amount) is skipped. |
 
@@ -57,6 +57,21 @@ The **New entry** sheet asks for the amount first, then who / where from, the da
 forgiving: `15` means the 15th of this month, `15/01` January 15, and *Today*, *In 7 days* or *Yesterday* are one
 click. A sentence at the bottom says what will happen before you press *Add* (for example
 "Enel · R$ 212,40 goes in Bills as Due soon, due 09/12/2026").
+
+#### Smart categories
+
+Synvox files bills and income for you, in two layers:
+
+1. **What you did before.** Move an entry with *Category ▾* and the next entry with the same name lands there
+   too (names match without accents or case: *ENEL Distribuição* = *enel distribuicao*).
+2. **Built-in rules** for Brazilian names: Enel, Sabesp, Vivo → *Utilities*; iFood → *Dining*; Netflix,
+   Spotify → *Subscriptions*; USF, faculdade → *Education*; Unimed, Drogasil → *Health*; aluguel,
+   condomínio → *Housing*; salário → *Salary*; CDB, dividendos → *Investments*. Company books: CT-e,
+   transportadora → *Freight*; DARF, ICMS, DAS → *Taxes*; folha, FGTS → *Payroll*…
+
+The New entry sheet picks the category as you type the name (*✦ auto*), until you choose one yourself. Scan's
+**Auto category** does the same for each scanned bill. Entries already sitting in *Other* get a one-click
+**✦ Sort from Other** on Overview.
 
 #### Learn it once
 
@@ -151,14 +166,16 @@ OCR output is never perfect on poor scans: always review the highlighted cells b
 *Remove selected*, *Clear all* and *Export XLSX* only light up when they have something to act on.
 The window can be resized by dragging its bottom-right corner.
 
-## Install (Windows)
+## Install
 
-1. Open the [latest release](https://github.com/lipezwx/SynvoX/releases/latest).
-2. Download **`Synvox-Invoice-Extractor-Setup-1.3.0.exe`** and run it.
+Open the [latest release](https://github.com/lipezwx/SynvoX/releases/latest) and pick the file for your system:
 
-It installs per user by default, adds a Start Menu entry and an optional desktop shortcut, and has a normal
-uninstaller. The installer is not code-signed yet, so Windows SmartScreen may show a warning the first time:
-choose **More info → Run anyway**.
+| System | File | How |
+|---|---|---|
+| **Windows 10/11** (x64) | `Synvox-Invoice-Extractor-Setup-<version>.exe` | Run it. Installs per user (no admin), Start Menu entry, optional desktop shortcut, normal uninstaller. Not code-signed yet: if SmartScreen warns, choose **More info → Run anyway**. |
+| **macOS 12+** (Apple silicon) | `Synvox-Invoice-Extractor-<version>-macOS-arm64.dmg` | Open it and drag the app to *Applications*. Not notarized yet: the first time, right-click the app → **Open** (or *System Settings → Privacy & Security → Open Anyway*). |
+| **Linux** Debian / Ubuntu (x86_64) | `synvox-invoice-extractor_<version>_amd64.deb` | `sudo apt install ./synvox-invoice-extractor_<version>_amd64.deb` · adds a menu entry and the `synvox-invoice-extractor` command. |
+| **Linux** any distro (x86_64) | `Synvox-Invoice-Extractor-<version>-x86_64.AppImage` | `chmod +x` it and run it. Needs `libfuse2` (or run with `--appimage-extract-and-run`). |
 
 ## Run from source
 
@@ -171,27 +188,23 @@ python -m synvox_invoice        # with PYTHONPATH=src, or: pip install -e .
 
 Optional: `pip install PyMuPDF` for better text layout on difficult PDFs, and Tesseract (+ `por` language pack) for the most accurate OCR. Both are used automatically when present.
 
-## Build the installer yourself
+## Build the installers yourself
 
-**Easiest:** double-click `BUILD-INSTALLER.bat`. It installs Python 3.12 and Inno Setup with winget if
-they're missing, builds and self-tests the app, and opens `installer\Output` with the finished setup `.exe`.
+Every build bundles the app with PyInstaller (`installer/synvox.spec`, entry `installer/launch.py`), then
+**runs the bundled app with `--selftest`** and stops if it doesn't start. Use Python 3.10–3.12 (RapidOCR /
+ONNX Runtime have no 3.13 wheels yet). The version comes from `src/synvox_invoice/__init__.py`; output goes
+to `installer/Output/`.
 
-Manual route (Python 3.12 and [Inno Setup 6.3+](https://jrsoftware.org/isdl.php)):
+| System | Command | Needs | Output |
+|---|---|---|---|
+| Windows | double-click `BUILD-INSTALLER.bat`, or `.\installer\build_installer.ps1` (`-SkipTests`, `-Clean`) | Python 3.12, [Inno Setup 6.3+](https://jrsoftware.org/isdl.php) (the .bat installs both with winget) | `Synvox-Invoice-Extractor-Setup-<version>.exe` |
+| macOS | `pip install -r requirements-dev.txt && installer/build_macos.sh` | Xcode command-line tools | `…-macOS-<arch>.dmg` (ad-hoc signed; set `MACOS_SIGN_IDENTITY` for a Developer ID) |
+| Linux | `pip install -r requirements-dev.txt && installer/build_linux.sh` | `dpkg-deb`; `appimagetool` for the AppImage (`SKIP_APPIMAGE=1` to skip) | `.deb` and `.AppImage` |
 
-```powershell
-.\installer\build_installer.ps1            # add -SkipTests to go faster, -Clean to rebuild the venv
-```
-
-Steps: find Python 3.12 → build venv (`.venv-build`) → tests → icons and installer art
-(`scripts/make_assets.py`) → PyInstaller (`installer/synvox.spec`) → **run the bundled exe with
-`--selftest`** → Inno Setup (`installer/synvox.iss`). The version comes from `src/synvox_invoice/__init__.py`.
-Output: `installer\Output\Synvox-Invoice-Extractor-Setup-<version>.exe`.
-
-Python 3.13+ won't work yet: RapidOCR/ONNX Runtime don't ship wheels for it.
-
-**Releases:** every push to `main` builds the installer on GitHub Actions (downloadable from the run's
-*Artifacts*). When `__version__` has no release yet, the workflow publishes release `v<version>` with
-the installer attached, so bumping the version is all it takes to ship.
+**Releases:** every push to `main` builds and self-tests all three on GitHub Actions (each run keeps them
+under *Artifacts*). When `__version__` has no release yet, the workflow publishes release `v<version>` with
+every installer attached, so bumping the version is all it takes to ship. To release from another branch:
+*Actions → Build → Run workflow*, with **publish** on.
 
 ## Configuration
 
@@ -208,14 +221,15 @@ the installer attached, so bumping the version is all it takes to ship.
 src/synvox_invoice/
   core.py        PDF text extraction, field parsing, XLSX export (no GUI code)
   ocr.py         OCR engines (Tesseract, RapidOCR), page rendering, OCR text clean-up
-  finance.py     ledger: bills, income, balance, forecast, report export (SQLite, no GUI code)
+  finance.py     ledger: bills, income, balance, forecast, daily brief, report export (SQLite, no GUI code)
+  categorize.py  smart categories: keyword rules for Brazilian bills and income (no GUI code)
   app.py         Qt window, glass buttons, drop zone, review table, mode switching
   finance_ui.py  welcome screen (waves, handwriting), tab bar, New entry sheet, Bills / Income / Overview
   theme.py       Synvox design tokens (Ink/Cream tonal ramp), type scale and stylesheet
   paths.py       asset and per-user data locations
   assets/        logo, icon (svg / png / ico), combo-box chevron, Caveat handwriting font (SIL OFL)
 tests/           pytest suite: extraction, OCR (builds a scanned PDF on the fly), finance ledger
-installer/       PyInstaller spec, Inno Setup script, build script
+installer/       PyInstaller spec + launcher, Windows (Inno Setup), macOS (.dmg) and Linux (.deb, AppImage) builds
 scripts/         make_assets.py (generates the logo and icons)
 docs/            brand guide, screenshot
 ```

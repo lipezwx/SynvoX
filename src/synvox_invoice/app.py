@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication,
 from . import APP_NAME, __version__, ai_vision, core, ocr, paths, winfx
 from .theme import (BTN_H, CREAM, CREAM_DIM, CREAM_HI, DANGER, FIELD_H, FOREST, FOREST_DEEP, INK,
                     MUTED, R_CARD, SAGE, SOFT, STYLE, SURFACE, T_BODY, T_CAPTION, T_LARGE, T_TITLE, css,
-                    font, mix, rgba)
+                    font, hand_font, mix, px, rgba)
 
 TIPOS = ["NF", "CTE", "Serviço", "Fatura"]
 
@@ -511,8 +511,8 @@ class EmptyState(QWidget):
         lay.setSpacing(6)
         title = QLabel("No invoices yet")
         title.setAlignment(Qt.AlignCenter)
-        title.setFont(font(T_TITLE, QFont.DemiBold))
-        title.setStyleSheet(f"color: {css(CREAM, 0.9)};")
+        title.setFont(hand_font(40))
+        title.setStyleSheet(f"color: {SAGE.name()};")
         sub = QLabel("Drop PDFs above and they will show up here to review.")
         sub.setAlignment(Qt.AlignCenter)
         sub.setFont(font(T_BODY))
@@ -643,7 +643,7 @@ class SidePanel(QWidget):
     """Overlay: dimmed scrim + a floating acrylic sheet sliding in from the right.
     Every panel in the app (reader settings, new entry) moves and closes the same way:
     Esc or a click on the dimmed area closes it."""
-    W = 460
+    W = px(470)
     closed = Signal()
 
     def __init__(self, parent):
@@ -938,7 +938,7 @@ class AiPanel(SidePanel):
 # MAIN WINDOW
 # =====================
 FILE_COL = 0                      # extra first column (source PDF), not exported
-COL_PX = [170, 120, 112, 120, 125, 280, 130, 120, 135, 120, 108, 112, 135, 220]
+COL_PX = [px(v) for v in (170, 120, 112, 120, 125, 280, 130, 120, 135, 120, 108, 112, 135, 220)]
 GLOW_BAND = 320                   # height of the animated ambient glow at the top of the window
 
 
@@ -996,7 +996,7 @@ class App(QWidget):
         head.setSpacing(14)
         head.addWidget(self.title_block())
         head.addStretch()
-        self.btn_new = GlassButton("＋  New", kind="primary", height=52, hpad=28)
+        self.btn_new = GlassButton("＋  New", kind="primary", height=58, hpad=30)
         self.btn_new.clicked.connect(self._primary)
         head.addWidget(self.btn_new, 0, Qt.AlignBottom)
         self.tabs = finance_ui.Segmented(finance_ui.TAB_LABELS)
@@ -1029,7 +1029,7 @@ class App(QWidget):
         self.entry = finance_ui.EntrySheet(self, self.toast.show_message)
         self.entry.saved.connect(self._entry_saved)
 
-        # the sea behind the welcome screen: under every other child, full window
+        # the sea: under every other child, full window. Lively on welcome, calm in a space.
         self.waves = finance_ui.WaveField(self)
         self.waves.lower()
 
@@ -1058,7 +1058,7 @@ class App(QWidget):
     # ---------- top bar ----------
     def top_bar(self):
         bar = QFrame()
-        bar.setFixedHeight(44)
+        bar.setFixedHeight(48)
         lay = QHBoxLayout(bar)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
@@ -1071,14 +1071,14 @@ class App(QWidget):
         lay.addWidget(version)
         lay.addSpacing(6)
 
-        self.btn_switch = GlassButton("Switch space", height=38, px=14, hpad=20)
+        self.btn_switch = GlassButton("Switch space", height=42, px=14, hpad=22)
         self.btn_switch.setToolTip("Go back and choose Company or Personal")
         self.btn_switch.clicked.connect(self.back_to_welcome)
         self.btn_switch.hide()
         lay.addWidget(self.btn_switch)
 
-        btn_min = GlassButton("—", height=38, px=15, circle=True)
-        btn_close = GlassButton("✕", height=38, px=15, circle=True)
+        btn_min = GlassButton("—", height=42, px=15, circle=True)
+        btn_close = GlassButton("✕", height=42, px=15, circle=True)
         for b in (btn_min, btn_close):
             b.setFocusPolicy(Qt.NoFocus)             # window chrome, not part of the tab order
         btn_min.setToolTip("Minimize")
@@ -1093,14 +1093,14 @@ class App(QWidget):
     def title_block(self):
         box = QWidget()
         lay = QVBoxLayout(box)
-        lay.setContentsMargins(2, 6, 0, 0)
+        lay.setContentsMargins(2, 0, 0, 0)
         lay.setSpacing(0)
 
         hour = datetime.now().hour
         greeting = ("Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening")
         hello = QLabel(greeting)
-        hello.setFont(font(T_BODY, QFont.Medium))
-        hello.setStyleSheet(f"color: {SOFT.name()};")
+        hello.setFont(hand_font(30))
+        hello.setStyleSheet(f"color: {SAGE.name()};")
 
         self.title_lbl = QLabel("Invoice Extractor")
         self.title_lbl.setFont(font(T_LARGE, QFont.Bold))
@@ -1155,13 +1155,15 @@ class App(QWidget):
         self.in_tipo.clear()
         self.in_tipo.addItems(TIPOS if mode == "company" else ["Conta", "Boleto", "Fatura", "NF"])
         self.bill_cat.clear()
+        self.bill_cat.addItem("Auto category")
+        self.bill_cat.insertSeparator(1)
         self.bill_cat.addItems(finance.BILL_CATEGORIES[mode])
         # the AP spreadsheet and its two fields are a company thing: personal users never see them
         self.btn_export.setVisible(mode == "company")
         self.box_user.setVisible(mode == "company")
         self.box_tipo.setVisible(mode == "company")
         self.btn_switch.show()
-        self.waves.hide()
+        self.waves.set_calm(True)
         self.pages.setCurrentIndex(1)
         self._update_badges()
         s = self.ledger.summary()
@@ -1214,7 +1216,7 @@ class App(QWidget):
         self.btn_switch.hide()
         self.welcome.last_mode = self.mode
         self.pages.setCurrentIndex(0)
-        self.waves.show()
+        self.waves.set_calm(False)
         self.welcome.play()
 
     def show_tab(self, i):
@@ -1344,9 +1346,9 @@ class App(QWidget):
         t.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         t.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         t.verticalHeader().setVisible(False)
-        t.verticalHeader().setDefaultSectionSize(54)
+        t.verticalHeader().setDefaultSectionSize(60)
         t.horizontalHeader().setHighlightSections(False)
-        t.horizontalHeader().setFixedHeight(46)
+        t.horizontalHeader().setFixedHeight(50)
         t.setFont(font(15))
         t.setFrameShape(QFrame.NoFrame)
         t.setFocusPolicy(Qt.StrongFocus)
@@ -1404,8 +1406,10 @@ class App(QWidget):
         self.btn_export.clicked.connect(self.export)
 
         self.bill_cat = QComboBox()
-        self.bill_cat.setFixedSize(190, 58)
-        self.bill_cat.setToolTip("Category for the bills you add from this list")
+        self.bill_cat.setFixedSize(px(210), 58)
+        self.bill_cat.setToolTip("Category for the bills you add from this list.\n"
+                                 "Auto category files each bill by its supplier: what you chose "
+                                 "before for that supplier, or rules (Enel → Utilities, CT-e → Freight…)")
         self.btn_to_bills = GlassButton("Add to bills", kind="primary", height=58, px=18,
                                         weight=QFont.Bold, hpad=40)
         self.btn_to_bills.setToolTip("Save these invoices as bills to pay, with their due dates")
@@ -1613,7 +1617,13 @@ class App(QWidget):
         for r, row in enumerate(rows):
             src = self.table.item(r, FILE_COL)
             try:
-                new = self.ledger.add_bill_from_row(row, category=self.bill_cat.currentText(),
+                cat = self.bill_cat.currentText()
+                if self.bill_cat.currentIndex() == 0:            # Auto category
+                    hint = " ".join((row[core.TIPO], "CT-e" if row[core.CTE].strip() else "",
+                                     row[core.ADIC]))
+                    cat = self.ledger.suggest_category(row[core.FORN], "bill", hint)[0] or \
+                        ("Suppliers" if self.mode == "company" else "Other")
+                new = self.ledger.add_bill_from_row(row, category=cat,
                                                     source=src.data(Qt.UserRole) if src else "")
             except ValueError as err:
                 self.table.selectRow(r)
@@ -1697,6 +1707,8 @@ class App(QWidget):
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
+        if hasattr(self, "title_lbl"):            # large title steps down on narrow windows
+            self.title_lbl.setFont(font(T_LARGE if self.width() >= 1200 else T_LARGE - 8, QFont.Bold))
         self.grip.move(self.width() - self.grip.width() - 8, self.height() - self.grip.height() - 8)
         if hasattr(self, "waves"):
             self.waves.setGeometry(self.rect())
@@ -1728,6 +1740,9 @@ class App(QWidget):
         glow(w * (0.82 + 0.05 * math.cos(t * 0.25)), 80 + 20 * math.sin(t * 0.22), w * 0.22, CREAM, 18)
         glow(w * 0.95, h * 0.98, w * 0.34, FOREST_DEEP, 190)
         glow(w * 0.05, h * 0.9, w * 0.22, FOREST, 70)
+        # the sea again, so the acrylic cards show it blurred through them
+        if hasattr(self, "waves"):
+            self._fui.paint_sea(p, w, h, self._fui.sea_time(), self.waves.calm, strength=0.8, crests=False)
         p.end()
         return img
 
