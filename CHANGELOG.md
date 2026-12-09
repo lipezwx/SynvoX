@@ -2,19 +2,26 @@
 
 ## 1.7.0 (2026-12-09)
 
-- **Less to read.** Overview is now one centred column: the date, one sentence, and three numbers
-  (Balance, Still to pay, Safe per day), then one suggestion, the next four bills, and where the month's money
-  goes. The list of brief lines, the legend amounts (now on hover) and the bottom settings row are gone.
+- **Less to read, nothing said twice.** Overview is one centred column: three numbers (Balance, Still to pay,
+  Safe per day), one suggestion, the next four bills, and where the month's money goes. Gone: the list of brief
+  lines, the headline (the suggestion says it), per-page titles and subtitles (the dock shows where you are),
+  the "All bills" button, the version label, and the bottom settings row (now in a **⋯** menu).
 - **One suggestion a day, from your AI model.** With the AI reader set up, the model writes today's
   suggestion from totals only (no names, notes or documents), once a day. Without it, or if the call fails,
   Synvox's own rules pick the most useful thing to do, and say so.
-- **Sidebar navigation.** Space, pages and the one primary action move into a vertical sidebar, so pages
-  no longer stretch sideways. On windows narrower than 1180 px it folds into an icon rail.
+- **Floating dock.** Pages and the page's one main action sit in a glass dock floating at the bottom of the
+  window, sized to its contents and centred. The header just says where you are: greeting, date, space.
+- **Bigger, clearer type.** Inter is bundled (SIL OFL) so Windows, macOS and Linux look the same, with tabular
+  figures so amounts line up. Everything is ~7% larger (UI scale 1.2); captions and secondary text are brighter
+  and cards darker underneath, for more contrast.
+- **Smoother background.** The ambient glow renders at twice the resolution and drifts slowly at 30 fps (a
+  third, sage glow joins it); the waves run at 30 fps inside a space too.
 - **Calmer shapes.** Soft rectangles instead of pills: 10 px buttons and fields, 18 px cards, 22 px window.
-  Buttons, fields and tabs are shorter, shadows lighter, and the toast is a small card.
+  Shorter buttons and fields, lighter shadows, and the toast is a small card.
 - **Simpler tables.** Bills: status, name, category, when, amount (notes on hover). Income: date, source,
   category, amount (↻ for monthly; notes and document on hover).
-- **Scan toolbar wraps** onto a second line on narrow windows instead of running off the edge.
+- **Scan page.** The toolbar wraps on narrow windows; *Remove* and *Clear all* move to the footer and only
+  appear when there is something to remove; the drop zone gets slimmer on short windows.
 
 ## 1.6.0 (2026-12-07)
 

@@ -46,10 +46,10 @@ PANEL = mix(INK, CREAM, 0.05)    # resting cards
 PANEL2 = mix(INK, CREAM, 0.09)   # raised cards
 HOVER = mix(INK, CREAM, 0.10)
 PRESS = mix(INK, CREAM, 0.17)
-LINE = mix(INK, CREAM, 0.15)     # hairlines
-DIM = mix(INK, CREAM, 0.30)
-MUTED = mix(INK, CREAM, 0.50)    # captions, placeholders
-SOFT = mix(INK, CREAM, 0.74)     # secondary text
+LINE = mix(INK, CREAM, 0.18)     # hairlines
+DIM = mix(INK, CREAM, 0.38)
+MUTED = mix(INK, CREAM, 0.64)    # captions, placeholders (1.7: brighter, ≥ 4.5:1 on cards)
+SOFT = mix(INK, CREAM, 0.86)     # secondary text
 
 # ---- feedback -----------------------------------------------------
 DANGER = QColor("#E0785A")       # warm terracotta, readable on ink
@@ -57,7 +57,7 @@ DANGER = QColor("#E0785A")       # warm terracotta, readable on ink
 # ---- type scale (px) ---------------------------------------------
 # Every size below (and every literal size passed to font()) is multiplied by UI_SCALE, so the
 # whole app grows or shrinks in one place. 1.12 = the 1.6 "bigger type" pass.
-UI_SCALE = 1.12
+UI_SCALE = 1.2
 T_LARGE = 40      # screen title
 T_TITLE = 24      # card titles, counts
 T_BODY = 16       # inputs, buttons, table
@@ -78,8 +78,23 @@ R_FIELD = R_BTN
 FIELD_H = 46
 BTN_H = 44
 
-FONT_FAMILIES = ["SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Inter",
-                 "Helvetica Neue", "Arial"]
+# Inter (SIL OFL, bundled in assets/) on every OS, so Windows, macOS and Linux look the same.
+# The system faces are only a fallback if the bundled files can't be loaded.
+FONT_FAMILIES = ["Inter", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", "Arial"]
+INTER_FILES = ("Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf")
+_ui_loaded = False
+
+
+def _load_ui_font():
+    """Register the bundled Inter faces once a QApplication exists."""
+    global _ui_loaded
+    from PySide6.QtGui import QGuiApplication
+    if _ui_loaded or QGuiApplication.instance() is None:
+        return
+    from PySide6.QtGui import QFontDatabase
+    for name in INTER_FILES:
+        QFontDatabase.addApplicationFont(paths.asset(name))
+    _ui_loaded = True
 
 
 def rgba(color, alpha):
@@ -112,10 +127,17 @@ def hand_font(size):
 
 
 def font(size, weight=QFont.Normal, families=FONT_FAMILIES):
+    _load_ui_font()
     f = QFont()
     f.setFamilies(families)
     f.setPixelSize(px(size))
     f.setWeight(weight)
+    f.setHintingPreference(QFont.PreferNoHinting)        # keeps Inter's shapes on Windows
+    try:                                                 # tabular figures: amounts line up
+        f.setFeature(QFont.Tag("tnum"), 1)
+        f.setFeature(QFont.Tag("cv11"), 1)               # single-storey a: calmer, more modern
+    except (AttributeError, TypeError):                  # Qt < 6.7
+        pass
     return f
 
 

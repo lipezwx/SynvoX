@@ -15,7 +15,7 @@ import os
 import time
 from datetime import date, timedelta
 
-from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer, QUrl,
+from PySide6.QtCore import (QEasingCurve, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence,
                            QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QShortcut)
@@ -334,7 +334,7 @@ class WaveField(QWidget):
 
     def _set(self, v):
         self.calm = float(v)
-        self.timer.setInterval(33 if self.calm < 0.5 else 60)   # ~30 fps lively, ~16 fps calm
+        self.timer.setInterval(33)                              # ~30 fps: smooth in both states
         self.update()
 
     def _tick(self):
@@ -344,7 +344,7 @@ class WaveField(QWidget):
         self.update(0, top, self.width(), self.height() - top)
 
     def showEvent(self, e):
-        self.timer.start(33 if self.calm < 0.5 else 60)
+        self.timer.start(33)
         super().showEvent(e)
 
     def hideEvent(self, e):
@@ -743,12 +743,18 @@ class NavButton(HoverMixin, QAbstractButton):
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
-        self.setFixedHeight(px(42))
+        self.setFixedHeight(px(44))
         self._f = font(15, QFont.DemiBold)
         self._init_hover()
 
     def sizeHint(self):
-        return QSize(px(180), px(42))
+        w = px(16) + px(16) + px(10) + QFontMetrics(self._f).horizontalAdvance(self.text()) + px(16)
+        if self.badge:
+            w += px(30)
+        return QSize(w, px(44))
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
 
     def paintEvent(self, e):
         p = QPainter(self)
@@ -759,9 +765,9 @@ class NavButton(HoverMixin, QAbstractButton):
             p.setPen(Qt.NoPen)
             p.setBrush(rgba(CREAM, 26 if on else 14 * h))
             p.drawRoundedRect(rect, R_BTN, R_BTN)
-        if on:                                   # accent bar
+        if on:                                   # accent: a short sage line under the item
             p.setBrush(SAGE)
-            p.drawRoundedRect(QRectF(rect.left() + 1, rect.center().y() - 9, 3, 18), 1.5, 1.5)
+            p.drawRoundedRect(QRectF(rect.center().x() - 9, rect.bottom() - 3, 18, 3), 1.5, 1.5)
         color = CREAM_HI if on else mix(SOFT, CREAM, h)
         isz = px(16)
         if self.compact:
@@ -776,7 +782,7 @@ class NavButton(HoverMixin, QAbstractButton):
                   SAGE if on else color)
         p.setPen(color)
         p.setFont(self._f)
-        p.drawText(rect.adjusted(px(16) + isz + px(12), 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft,
+        p.drawText(rect.adjusted(px(16) + isz + px(10), 0, 0, 0), Qt.AlignVCenter | Qt.AlignLeft,
                    self.text())
         if self.badge:
             f = font(12, QFont.Bold)
@@ -799,9 +805,9 @@ class NavRail(QWidget):
     changed(int), buttons, index(), set_index(), set_badge()."""
     changed = Signal(int)
 
-    def __init__(self, labels):
+    def __init__(self, labels, horizontal=False):
         super().__init__()
-        lay = QVBoxLayout(self)
+        lay = QHBoxLayout(self) if horizontal else QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(4)
         self.group = QButtonGroup(self)
@@ -831,6 +837,7 @@ class NavRail(QWidget):
     def set_badge(self, i, text, alert=False):
         self.buttons[i].badge = text
         self.buttons[i].badge_alert = alert
+        self.buttons[i].updateGeometry()
         self.buttons[i].update()
 
 
@@ -1601,8 +1608,8 @@ class Metric(QWidget):
         lay.setSpacing(2)
         lay.addWidget(caption(label, 0))
         self.v = QLabel("")
-        self.v.setFont(font(26, QFont.Bold))
-        self.s = muted("", T_CAPTION, MUTED)
+        self.v.setFont(font(28, QFont.Bold))
+        self.s = muted("", T_CAPTION, SOFT)
         lay.addWidget(self.v)
         lay.addWidget(self.s)
         if tip:
@@ -1611,7 +1618,7 @@ class Metric(QWidget):
     def set(self, value, sub="", color=CREAM):
         self.v.setText(value)
         self.v.setStyleSheet(f"color: {color.name()};")
-        self.s.setText(sub)
+        self.s.setText(sub or " ")                 # keep the three numbers on one baseline
 
 
 class HeroCard(GlassCard):
@@ -1620,30 +1627,8 @@ class HeroCard(GlassCard):
     def __init__(self, mode="personal"):
         super().__init__()
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(px(26), px(14), px(26), px(18))
+        lay.setContentsMargins(px(26), px(16), px(18), px(16))
         lay.setSpacing(2)
-        top = QHBoxLayout()
-        top.setSpacing(8)
-        self.date = hand_label("", 28)
-        top.addWidget(self.date)
-        top.addStretch()
-        self.btn_opening = GlassButton("Starting balance", height=32, px=13, hpad=12)
-        self.btn_opening.setToolTip("What you had before you began tracking")
-        self.btn_xlsx = GlassButton("Export", height=32, px=13, hpad=12)
-        self.btn_xlsx.setToolTip("Save an XLSX report with every bill and income")
-        top.addWidget(self.btn_opening, 0, Qt.AlignVCenter)
-        top.addWidget(self.btn_xlsx, 0, Qt.AlignVCenter)
-        lay.addLayout(top)
-        self.headline = QLabel("")
-        self.headline.setFont(font(T_TITLE - 2, QFont.Bold))
-        self.headline.setWordWrap(True)
-        lay.addWidget(self.headline)
-        lay.addSpacing(px(12))
-        line = QFrame()
-        line.setFixedHeight(1)
-        line.setStyleSheet(f"background: {css(CREAM, 0.10)};")
-        lay.addWidget(line)
-        lay.addSpacing(px(12))
         row = QHBoxLayout()
         row.setSpacing(px(24))
         self.m_bal = Metric("BALANCE", "What you have now: starting balance + income − bills paid")
@@ -1653,18 +1638,18 @@ class HeroCard(GlassCard):
                             "spread over the days left")
         for m in (self.m_bal, self.m_due, self.m_day):
             row.addWidget(m, 1)
+        # set-once things behind one quiet button: starting balance, export
+        self.btn_more = GlassButton("⋯", height=34, px=18, circle=True)
+        self.btn_more.setToolTip("Starting balance, export")
+        row.addWidget(self.btn_more, 0, Qt.AlignTop)
         lay.addLayout(row)
 
     def set(self, b, s):
-        self.date.setText(b.date_label)
-        self.headline.setText(b.headline)
-        self.headline.setStyleSheet(
-            f"color: {(CREAM if b.mood in ('good', 'info') else MOOD_COLOR[b.mood]).name()};")
-        self.m_bal.set(money(b.balance), "available now", DANGER if b.balance < 0 else CREAM)
+        self.m_bal.set(money(b.balance), "", DANGER if b.balance < 0 else CREAM_HI)
         if s.overdue_count:
             self.m_due.set(money(s.due_month), f"{money(s.overdue_total)} overdue", DANGER)
         else:
-            self.m_due.set(money(s.due_month), "this month", CREAM)
+            self.m_due.set(money(s.due_month), "by the end of the month", CREAM_HI)
         if b.projected < 0:
             self.m_day.set(money(0), f"{money(-b.projected)} short", DANGER)
         else:
@@ -1726,12 +1711,12 @@ class TipCard(GlassCard):
         self.text = QLabel("")
         self.text.setWordWrap(True)
         self.text.setFont(font(T_BODY + 1, QFont.Medium))
-        self.text.setStyleSheet(f"color: {CREAM.name()};")
+        self.text.setStyleSheet(f"color: {CREAM_HI.name()};")
         self.text.setTextInteractionFlags(Qt.TextSelectableByMouse)
         col.addWidget(self.text)
         foot = QHBoxLayout()
         foot.setSpacing(10)
-        self.source = muted("", T_CAPTION, MUTED)
+        self.source = muted("", T_CAPTION, SOFT)
         foot.addWidget(self.source)
         foot.addStretch()
         self.btn_ai = GlassButton("Use an AI model", height=34, px=13, hpad=14)
@@ -1995,9 +1980,6 @@ class OverviewPage(QWidget):
         uh = QHBoxLayout()
         uh.addWidget(caption("NEXT UP", 0))
         uh.addStretch()
-        see = GlassButton("All bills", height=32, px=13, hpad=12)
-        see.clicked.connect(self.go_bills.emit)
-        uh.addWidget(see)
         ul.addLayout(uh)
         self.upcoming = QGridLayout()
         self.upcoming.setHorizontalSpacing(10)
@@ -2027,14 +2009,22 @@ class OverviewPage(QWidget):
         row.addWidget(card(dl, (px(20), px(14), px(20), px(14))), 1)
         lay.addLayout(row, 1)
 
-        # set-once things live in the hero's corner, not in the page
-        self.btn_xlsx = self.hero.btn_xlsx
-        self.hero.btn_opening.clicked.connect(self._edit_opening)
+        # set-once things live behind the hero's ⋯ button, not in the page
+        self.export_requested = None               # set by the window: opens the save dialog
+        self.hero.btn_more.clicked.connect(self._more)
         self.refresh()
 
     # ---------- actions ----------
+    def _more(self):
+        btn = self.hero.btn_more
+        menu = QMenu(self)
+        menu.addAction(f"Starting balance…   {money(self.ledger.opening_balance)}", self._edit_opening)
+        act = menu.addAction("Export report (XLSX)…")
+        act.triggered.connect(lambda: self.export_requested and self.export_requested())
+        menu.exec(btn.mapToGlobal(btn.rect().bottomRight()) - QPoint(menu.sizeHint().width(), -4))
+
     def _edit_opening(self):
-        """Small popover under the button: one field, Enter saves."""
+        """Small popover under the ⋯ button: one field, Enter saves."""
         menu = QMenu(self)
         box = QWidget()
         bl = QVBoxLayout(box)
@@ -2050,8 +2040,8 @@ class OverviewPage(QWidget):
         act.setDefaultWidget(box)
         menu.addAction(act)
         self.f_open.returnPressed.connect(lambda: (self.save_opening(), menu.close()))
-        btn = self.hero.btn_opening
-        menu.popup(btn.mapToGlobal(btn.rect().bottomLeft()))
+        btn = self.hero.btn_more
+        menu.popup(btn.mapToGlobal(btn.rect().bottomRight()) - QPoint(menu.sizeHint().width(), -4))
         self.f_open.setFocus()
 
     def save_opening(self):

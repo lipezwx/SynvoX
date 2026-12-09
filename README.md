@@ -17,6 +17,10 @@
 
 ## What it does
 
+Pages live in a floating **dock** at the bottom of the window (Overview · Bills · Income · Scan invoices), next to the
+one main action for the page (*＋ New bill*, *＋ New income*…). Ctrl+1…4 switch pages, Ctrl+N adds an entry.
+
+
 > **New in 1.5.0:** a handwritten welcome on a slow animated sea, a simpler layout (one main button per screen,
 > always top right), and **＋ New** to type bills and income by hand in Personal finance. Company books stay
 > document-only. See the [changelog](CHANGELOG.md).
@@ -41,7 +45,7 @@ computer. *Switch space* in the top bar goes back to the welcome screen; Synvox 
 
 | Tab | What it does |
 |---|---|
-| **Overview** | One column, top to bottom. **Today**: the date, one sentence on how things stand, and three numbers: **Balance**, **Still to pay** this month, and **Safe per day** until the month ends. **Today's suggestion**: one thing to do today (see below). **Next up**: the next four bills, with *In 3 days* / *2 days late*. **Where it goes**: this month's bills by category, as a ring (hover for amounts). *Starting balance* and *Export* sit in the Today card's corner. |
+| **Overview** | One column, top to bottom: three numbers (**Balance**, **Still to pay** this month, **Safe per day** until the month ends), **today's suggestion** (see below), **Next up** (the next four bills, with *In 3 days* / *2 days late*) and **Where it goes** (this month's bills by category, as a ring; hover for amounts). *Starting balance* and *Export report* are in the **⋯** menu. |
 | **Bills** | What you owe, with status: *Overdue*, *Due soon* (7 days), *Open*, *Paid*. Five columns: status, name, category, *When* in words (*Today*, *In 3 days*, *2 days late*, *Paid 03/12*), amount; notes show when you hover the name. Select a bill and only the actions that apply appear (*Mark paid*, *Mark unpaid*, *Category ▾*, *Open document*, *Delete*). Double-click switches paid / unpaid. |
 | **Income** | What came in: date, source, category, amount. ↻ marks income that repeats every month; turn on *Repeats every month* for salary so it counts toward the forecast. |
 | **Scan** | The invoice extractor: drop PDFs, review the table, then **Add to bills** (pick a category) or, in Company mode, **Export XLSX** to the *Contas a Pagar* model. The same bill scanned twice (supplier + number + amount) is skipped. |
@@ -239,7 +243,8 @@ src/synvox_invoice/
   finance_ui.py  welcome screen (waves, handwriting), tab bar, New entry sheet, Bills / Income / Overview
   theme.py       Synvox design tokens (Ink/Cream tonal ramp), type scale and stylesheet
   paths.py       asset and per-user data locations
-  assets/        logo, icon (svg / png / ico), combo-box chevron, Caveat handwriting font (SIL OFL)
+  assets/        logo, icon (svg / png / ico / icns), combo-box chevron, Inter UI font and Caveat
+                 handwriting font (both SIL OFL)
 tests/           pytest suite: extraction, OCR (builds a scanned PDF on the fly), finance ledger
 installer/       PyInstaller spec + launcher, Windows (Inno Setup), macOS (.dmg) and Linux (.deb, AppImage) builds
 scripts/         make_assets.py (generates the logo and icons)
@@ -256,7 +261,7 @@ python scripts/make_assets.py   # after changing the logo
 
 ## Brand
 
-Two-colour identity, ink `#0D1311` and cream `#F6EECA`, with every neutral derived from those two. iOS-style type, pills and glass. See [docs/BRAND.md](docs/BRAND.md).
+Two-colour identity, ink `#0D1311` and cream `#F6EECA`, with every neutral derived from those two. Inter for the interface (bundled, the same on every OS, tabular figures for amounts), Caveat for handwritten accents, soft rectangles and acrylic glass. See [docs/BRAND.md](docs/BRAND.md).
 
 ## License
 
