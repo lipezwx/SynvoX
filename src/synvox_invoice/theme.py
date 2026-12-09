@@ -46,10 +46,10 @@ PANEL = mix(INK, CREAM, 0.05)    # resting cards
 PANEL2 = mix(INK, CREAM, 0.09)   # raised cards
 HOVER = mix(INK, CREAM, 0.10)
 PRESS = mix(INK, CREAM, 0.17)
-LINE = mix(INK, CREAM, 0.18)     # hairlines
+LINE = mix(INK, CREAM, 0.22)     # hairlines
 DIM = mix(INK, CREAM, 0.38)
-MUTED = mix(INK, CREAM, 0.64)    # captions, placeholders (1.7: brighter, ≥ 4.5:1 on cards)
-SOFT = mix(INK, CREAM, 0.86)     # secondary text
+MUTED = mix(INK, CREAM, 0.70)    # captions, placeholders (1.7: brighter, ≥ 5:1 on cards)
+SOFT = mix(INK, CREAM, 0.90)     # secondary text
 
 # ---- feedback -----------------------------------------------------
 DANGER = QColor("#E0785A")       # warm terracotta, readable on ink
@@ -151,9 +151,9 @@ QToolTip {{
 QLabel {{ background: transparent; }}
 
 QLineEdit, QComboBox {{
-    background: {css(CREAM, 0.07)};
+    background: {css(CREAM, 0.09)};
     color: {CREAM.name()};
-    border: 1px solid {css(CREAM, 0.14)};
+    border: 1px solid {css(CREAM, 0.22)};
     border-radius: {R_FIELD}px;
     padding: 0 14px;
     min-height: {FIELD_H - 2}px;

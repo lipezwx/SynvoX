@@ -42,17 +42,30 @@ TAB_LABELS = ["Overview", "Bills", "Income", "Scan invoices"]
 TAB_TITLES = ["Overview", "Bills", "Income", "Scan invoices"]
 
 BILL, INCOME = "bill", "income"
-DIM_GREY = QColor("#7C867F")
+DIM_GREY = QColor("#9AA39D")       # "Other": neutral, but still readable on ink
+REST_GREY = QColor("#6F8291")      # "Rest" (the small categories merged in the ring): slate, not Other's grey
 
-# category colours: one calm, green-leaning family (the brand stays monochrome + sage);
-# a category keeps its colour everywhere: table dot, ring slice, legend
-CAT_PALETTE = [QColor(c) for c in ("#86B596", "#E8EDE7", "#4F9C8C", "#D9C7A0", "#B5CF8A",
-                                   "#8DB9C4", "#E3A984", "#5E8466", "#C4B6D6", "#A9B8AE",
-                                   "#CDBB86", "#6FB0A0")]
+# category colours: distinct hues at a similar, high lightness, so neighbouring slices never blur
+# together on the dark background (1.7: more contrast). Sage leads, so the brand still shows first.
+# A category keeps its colour everywhere: table dot, ring slice, legend.
+CAT_PALETTE = [QColor(c) for c in ("#7FD3A0",   # mint (sage, brighter)
+                                   "#F2C46D",   # amber
+                                   "#62C7DD",   # cyan
+                                   "#F08F6E",   # coral
+                                   "#B9A6F5",   # lavender
+                                   "#B8DE6A",   # lime
+                                   "#F5A3C7",   # pink
+                                   "#E9E3CF",   # ivory
+                                   "#4FB8A3",   # teal
+                                   "#DDB283",   # tan
+                                   "#8FB4E8",   # sky
+                                   "#E8D45F")]  # yellow
 
 
 def category_color(mode, cat):
-    if cat in ("Other", "Rest"):
+    if cat == "Rest":
+        return REST_GREY
+    if cat == "Other":
         return DIM_GREY
     cats = [c for c in finance.BILL_CATEGORIES[mode] + finance.INCOME_CATEGORIES[mode]
             if c != "Other"]
@@ -1807,7 +1820,7 @@ class Donut(QWidget):
         items = [(c, v, color_of(c)) for c, v in spend if v > 0]
         if len(items) > self.MAX_SLICES:
             rest = sum(v for _c, v, _k in items[self.MAX_SLICES - 1:])
-            items = items[:self.MAX_SLICES - 1] + [("Rest", rest, DIM_GREY)]
+            items = items[:self.MAX_SLICES - 1] + [("Rest", rest, REST_GREY)]
         changed = [(c, round(v, 2)) for c, v, _k in items] != [(c, round(v, 2)) for c, v, _k in self.items]
         self.items, self.income = items, income
         self._pop = [0.0] * len(items)
@@ -1879,9 +1892,9 @@ class Donut(QWidget):
         t = time.monotonic() - self._t0
 
         # track: a recessed groove
-        p.setPen(QPen(rgba(INK, 140), thick + 6, Qt.SolidLine, Qt.FlatCap))
+        p.setPen(QPen(rgba(INK, 210), thick + 8, Qt.SolidLine, Qt.FlatCap))
         p.drawEllipse(r)
-        p.setPen(QPen(rgba(CREAM, 14), thick, Qt.SolidLine, Qt.FlatCap))
+        p.setPen(QPen(rgba(CREAM, 18), thick, Qt.SolidLine, Qt.FlatCap))
         p.drawEllipse(r)
 
         # inner well: soft light from the hovered colour (or sage), so the centre feels lit
@@ -1918,9 +1931,9 @@ class Donut(QWidget):
                                                             capstyle))
                     # fill: conical gradient along the slice, lighter at its leading edge
                     cg = QConicalGradient(c, s0 - span)
-                    base = mix(INK, color, 0.42) if dim else QColor(color)
+                    base = mix(INK, color, 0.55) if dim else QColor(color)
                     cg.setColorAt(0.0, base)
-                    cg.setColorAt(min(0.999, span / 360.0), mix(base, CREAM_HI, 0.30 if not dim else 0.08))
+                    cg.setColorAt(min(0.999, span / 360.0), mix(base, CREAM_HI, 0.22 if not dim else 0.05))
                     cg.setColorAt(1.0, base)
                     self._arc(p, rr, s0, span, QPen(QBrush(cg), thick + 6 * pop, Qt.SolidLine, capstyle))
                 start -= full
@@ -1946,7 +1959,7 @@ class Donut(QWidget):
         else:
             top, mid = "THIS MONTH", money(total * g_all)          # counts up with the sweep
             low = f"of {money(self.income)} in" if self.income else "nothing in yet"
-            top_col = MUTED
+            top_col = SOFT
         p.setPen(top_col)
         p.setFont(font(T_CAPTION - 1, QFont.DemiBold))
         p.drawText(QRectF(box.left() - 10, box.top(), box.width() + 20, 24), Qt.AlignCenter,
@@ -1957,7 +1970,7 @@ class Donut(QWidget):
             size -= 1
         p.setFont(font(size, QFont.Bold))
         p.drawText(QRectF(box.left() - 20, box.top() + 22, box.width() + 40, 40), Qt.AlignCenter, mid)
-        p.setPen(SOFT)
+        p.setPen(CREAM)
         hs = 20
         while hs > 13 and QFontMetrics(hand_font(hs)).horizontalAdvance(low) > box.width() + 4:
             hs -= 1
@@ -1985,13 +1998,13 @@ class Donut(QWidget):
             # dot
             p.setPen(Qt.NoPen)
             p.setBrush(color)
-            p.drawEllipse(QPointF(line.left() + 6, line.center().y() + 2), 5 + pop, 5 + pop)
+            p.drawEllipse(QPointF(line.left() + 6, line.center().y() + 2), 5.5 + pop, 5.5 + pop)
             # share, right
             f_pct = font(T_BODY - 1, QFont.DemiBold)
             pct = f"{round(100 * value / total)}%"
             pw = QFontMetrics(f_pct).horizontalAdvance("100%") + 4
             p.setFont(f_pct)
-            p.setPen(CREAM_HI if on else SOFT)
+            p.setPen(CREAM_HI if on or self.hover == -1 else MUTED)
             p.drawText(QRectF(line.right() - pw - 4, line.top() + 2, pw, line.height()),
                        Qt.AlignVCenter | Qt.AlignRight, pct)
             # name
@@ -2005,12 +2018,12 @@ class Donut(QWidget):
             # share bar under the name: grows with the sweep
             bar = QRectF(line.left() + 22, rect.top() + text_h + 5, line.width() - 26, 3)
             p.setPen(Qt.NoPen)
-            p.setBrush(rgba(CREAM, 14))
+            p.setBrush(rgba(CREAM, 26))
             p.drawRoundedRect(bar, 1.5, 1.5)
             fill = QRectF(bar.left(), bar.top(), bar.width() * value / total * self._grow_of(i), 3)
             if fill.width() > 0.5:
                 bg = QLinearGradient(fill.topLeft(), fill.topRight())
-                bg.setColorAt(0, mix(INK, color, 0.55))
+                bg.setColorAt(0, mix(INK, color, 0.80))
                 bg.setColorAt(1, color)
                 p.setBrush(bg)
                 p.drawRoundedRect(fill, 1.5, 1.5)

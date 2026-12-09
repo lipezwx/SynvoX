@@ -22,6 +22,11 @@
   slice is a rounded, gradient-lit segment with clean gaps; hovering a slice or legend row eases it outward
   with a soft glow in its own colour, dims the rest and lights the centre; a faint sheen drifts round the ring;
   legend rows carry a share bar that grows with the sweep.
+- **More contrast.** Category colours are now distinct hues at a high, even lightness (mint, amber, cyan,
+  coral, lavender…) instead of close greens, with "Other" grey and "Rest" slate kept apart; the ring sits in a
+  deeper groove, non-hovered slices dim less, and legend names, shares and bars are brighter. Across the app:
+  darker card backgrounds, crisper card edges and row lines, brighter captions and secondary text, and
+  clearer field borders.
 - **Centred.** New entry (and the AI reader settings) open as a centred dialog that rises into place instead
   of a panel from the right; the Bills filters and Income line sit centred over their tables.
 - **Simpler tables.** Bills: status, name, category, when, amount (notes on hover). Income: date, source,

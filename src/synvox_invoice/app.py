@@ -324,7 +324,7 @@ def noise_tile():
     return _NOISE
 
 
-def paint_acrylic(widget, p, path, tint_alpha=178, veil=12):
+def paint_acrylic(widget, p, path, tint_alpha=205, veil=10):
     """Fill `path` (widget coordinates) with acrylic: the window backdrop, heavily blurred,
     under an ink tint, a faint mist veil and grain."""
     win = widget.window()
@@ -423,7 +423,7 @@ class GlassCard(QFrame):
         path.addRoundedRect(rect, self.radius, self.radius)
         paint_acrylic(self, p, path)
         p.setBrush(Qt.NoBrush)
-        p.setPen(glass_edge(rect, 0, top=52, bottom=12))
+        p.setPen(glass_edge(rect, 0, top=78, bottom=22))
         p.drawRoundedRect(rect, self.radius, self.radius)
 
 
@@ -556,7 +556,7 @@ class RowDelegate(QStyledItemDelegate):
             painter.restore()
         super().paint(painter, option, index)
         painter.save()
-        painter.setPen(rgba(CREAM, 20))
+        painter.setPen(rgba(CREAM, 30))
         painter.drawLine(option.rect.bottomLeft(), option.rect.bottomRight())
         painter.restore()
 
