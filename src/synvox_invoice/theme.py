@@ -46,10 +46,10 @@ PANEL = mix(INK, CREAM, 0.05)    # resting cards
 PANEL2 = mix(INK, CREAM, 0.09)   # raised cards
 HOVER = mix(INK, CREAM, 0.10)
 PRESS = mix(INK, CREAM, 0.17)
-LINE = mix(INK, CREAM, 0.15)     # hairlines
-DIM = mix(INK, CREAM, 0.30)
-MUTED = mix(INK, CREAM, 0.50)    # captions, placeholders
-SOFT = mix(INK, CREAM, 0.74)     # secondary text
+LINE = mix(INK, CREAM, 0.22)     # hairlines
+DIM = mix(INK, CREAM, 0.38)
+MUTED = mix(INK, CREAM, 0.70)    # captions, placeholders (1.7: brighter, ≥ 5:1 on cards)
+SOFT = mix(INK, CREAM, 0.90)     # secondary text
 
 # ---- feedback -----------------------------------------------------
 DANGER = QColor("#E0785A")       # warm terracotta, readable on ink
@@ -57,7 +57,7 @@ DANGER = QColor("#E0785A")       # warm terracotta, readable on ink
 # ---- type scale (px) ---------------------------------------------
 # Every size below (and every literal size passed to font()) is multiplied by UI_SCALE, so the
 # whole app grows or shrinks in one place. 1.12 = the 1.6 "bigger type" pass.
-UI_SCALE = 1.12
+UI_SCALE = 1.2
 T_LARGE = 40      # screen title
 T_TITLE = 24      # card titles, counts
 T_BODY = 16       # inputs, buttons, table
@@ -70,13 +70,31 @@ def px(v):
 
 
 # ---- shape --------------------------------------------------------
-R_CARD = 28
-FIELD_H = 52
-R_FIELD = FIELD_H // 2    # a pill
-BTN_H = 50
+# 1.7: soft rectangles instead of pills. One small radius family keeps it calm and modern.
+R_WIN = 22        # window corners
+R_CARD = 18       # cards, panels, sheets
+R_BTN = 10        # buttons, fields, segmented controls
+R_FIELD = R_BTN
+FIELD_H = 46
+BTN_H = 44
 
-FONT_FAMILIES = ["SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Inter",
-                 "Helvetica Neue", "Arial"]
+# Inter (SIL OFL, bundled in assets/) on every OS, so Windows, macOS and Linux look the same.
+# The system faces are only a fallback if the bundled files can't be loaded.
+FONT_FAMILIES = ["Inter", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", "Arial"]
+INTER_FILES = ("Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf")
+_ui_loaded = False
+
+
+def _load_ui_font():
+    """Register the bundled Inter faces once a QApplication exists."""
+    global _ui_loaded
+    from PySide6.QtGui import QGuiApplication
+    if _ui_loaded or QGuiApplication.instance() is None:
+        return
+    from PySide6.QtGui import QFontDatabase
+    for name in INTER_FILES:
+        QFontDatabase.addApplicationFont(paths.asset(name))
+    _ui_loaded = True
 
 
 def rgba(color, alpha):
@@ -109,10 +127,17 @@ def hand_font(size):
 
 
 def font(size, weight=QFont.Normal, families=FONT_FAMILIES):
+    _load_ui_font()
     f = QFont()
     f.setFamilies(families)
     f.setPixelSize(px(size))
     f.setWeight(weight)
+    f.setHintingPreference(QFont.PreferNoHinting)        # keeps Inter's shapes on Windows
+    try:                                                 # tabular figures: amounts line up
+        f.setFeature(QFont.Tag("tnum"), 1)
+        f.setFeature(QFont.Tag("cv11"), 1)               # single-storey a: calmer, more modern
+    except (AttributeError, TypeError):                  # Qt < 6.7
+        pass
     return f
 
 
@@ -121,16 +146,16 @@ CHEVRON = paths.asset("chevron.png").replace(os.sep, "/")
 STYLE = f"""
 QToolTip {{
     background: {SURFACE_HI.name()}; color: {CREAM.name()};
-    border: 1px solid {LINE.name()}; border-radius: 10px; padding: 6px 10px;
+    border: 1px solid {LINE.name()}; border-radius: 8px; padding: 6px 10px;
 }}
 QLabel {{ background: transparent; }}
 
 QLineEdit, QComboBox {{
-    background: {css(CREAM, 0.07)};
+    background: {css(CREAM, 0.09)};
     color: {CREAM.name()};
-    border: 1px solid {css(CREAM, 0.14)};
+    border: 1px solid {css(CREAM, 0.22)};
     border-radius: {R_FIELD}px;
-    padding: 0 20px;
+    padding: 0 14px;
     min-height: {FIELD_H - 2}px;
     font-size: {px(T_BODY)}px;
     selection-background-color: {SAGE.name()};
@@ -140,27 +165,27 @@ QLineEdit:hover, QComboBox:hover {{ background: {css(CREAM, 0.10)}; }}
 QLineEdit:focus, QComboBox:focus {{
     background: {css(CREAM, 0.10)};
     border: 2px solid {css(SAGE, 0.85)};
-    padding: 0 19px;
+    padding: 0 13px;
 }}
 QLineEdit#amount {{
-    font-size: {px(30)}px; font-weight: 700; border-radius: 36px; padding: 0 24px; min-height: 70px;
+    font-size: {px(30)}px; font-weight: 700; border-radius: 12px; padding: 0 16px; min-height: 64px;
 }}
-QLineEdit#amount:focus {{ padding: 0 23px; min-height: 68px; }}
+QLineEdit#amount:focus {{ padding: 0 15px; min-height: 62px; }}
 QComboBox::drop-down {{ border: none; width: 40px; }}
 QComboBox::down-arrow {{ image: url({CHEVRON}); width: 14px; height: 14px; }}
 QComboBox QAbstractItemView {{
     background: {SURFACE_HI.name()}; color: {CREAM.name()};
-    border: 1px solid {LINE.name()}; border-radius: 16px;
+    border: 1px solid {LINE.name()}; border-radius: 12px;
     padding: 6px; outline: 0;
     selection-background-color: {css(CREAM, 0.16)}; selection-color: {CREAM_HI.name()};
 }}
 
 QMenu {{
     background: {SURFACE_HI.name()}; color: {CREAM.name()};
-    border: 1px solid {LINE.name()}; border-radius: 16px; padding: 8px;
+    border: 1px solid {LINE.name()}; border-radius: 12px; padding: 6px;
     font-size: {px(T_BODY)}px;
 }}
-QMenu::item {{ padding: 9px 26px 9px 18px; border-radius: 10px; }}
+QMenu::item {{ padding: 8px 24px 8px 14px; border-radius: 8px; }}
 QMenu::item:selected {{ background: {css(CREAM, 0.12)}; color: {CREAM_HI.name()}; }}
 QMenu::item:disabled {{ color: {MUTED.name()}; }}
 QMenu::separator {{ height: 1px; background: {LINE.name()}; margin: 6px 10px; }}

@@ -151,6 +151,7 @@ class Summary:
     month_paid: float
     projected: float        # balance after paying every open bill due by the end of the month,
                             # plus recurring income still expected this month
+    due_month: float = 0.0  # unpaid bills due by the end of this month (overdue included)
 
 
 @dataclass
@@ -406,7 +407,8 @@ class Ledger:
             open_total=sum(b.amount for b in unpaid),
             overdue_total=sum(b.amount for b in overdue), overdue_count=len(overdue),
             due_soon_total=sum(b.amount for b in soon), due_soon_count=len(soon),
-            month_income=month_income, month_paid=month_paid, projected=projected)
+            month_income=month_income, month_paid=month_paid, projected=projected,
+            due_month=due_by_end)
 
     def expected_income(self, today=None):
         """Recurring income not received yet this month (by source)."""
