@@ -17,8 +17,9 @@ from datetime import date, timedelta
 
 from PySide6.QtCore import (QEasingCurve, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QUrl,
                             QVariantAnimation, Signal)
-from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence,
-                           QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QShortcut)
+from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QDesktopServices, QFont, QFontMetrics,
+                           QIcon, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
+                           QRadialGradient, QShortcut)
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QButtonGroup, QComboBox,
                                QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QScrollArea,
@@ -907,17 +908,19 @@ class EmptyHint(QWidget):
         return False
 
 
-def page_header(left_widget, action):
-    """Top row shared by Bills and Income: filters / context on the left, THE action on the right."""
-    row = QHBoxLayout()
-    row.setSpacing(14)
-    row.addWidget(left_widget, 0, Qt.AlignVCenter)
-    row.addStretch()
+def page_header(centre_widget, action):
+    """Top row shared by Bills and Income: filters / context centred on the page; a side note
+    or action (if any) on the right. Equal side columns keep the middle truly centred."""
+    row = QGridLayout()
+    row.setHorizontalSpacing(14)
+    row.setColumnStretch(0, 1)
+    row.setColumnStretch(2, 1)
+    row.addWidget(centre_widget, 0, 1, Qt.AlignCenter)
     if action is not None:
         if isinstance(action, QWidget):
-            row.addWidget(action, 0, Qt.AlignVCenter)
+            row.addWidget(action, 0, 2, Qt.AlignRight | Qt.AlignVCenter)
         else:
-            row.addLayout(action)
+            row.addLayout(action, 0, 2, Qt.AlignRight | Qt.AlignVCenter)
     return row
 
 
@@ -946,12 +949,18 @@ class EntrySheet(SidePanel):
         close = GlassButton("✕", height=40, px=14, circle=True)
         close.setToolTip("Close (Esc)")
         close.clicked.connect(self.close_panel)
+        # centred heading in a centred dialog; a spacer as wide as ✕ keeps the title truly centred
+        spacer = QWidget()
+        spacer.setFixedSize(40, 40)
+        head.addWidget(spacer)
+        head.addStretch()
         head.addWidget(self.title)
         head.addStretch()
         head.addWidget(close)
         outer.addLayout(head)
         self.intro = muted("", T_CAPTION + 1, SOFT)
         self.intro.setWordWrap(True)
+        self.intro.setAlignment(Qt.AlignCenter)
         outer.addWidget(self.intro)
 
         self.kind_seg = Segmented(["Bill to pay", "Income"], height=44)
@@ -1060,6 +1069,7 @@ class EntrySheet(SidePanel):
         # live sentence: says what will happen before it happens
         self.preview = QLabel()
         self.preview.setWordWrap(True)
+        self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setFont(font(15, QFont.Medium))
         self.preview.setMinimumHeight(40)
         outer.addWidget(self.preview)
@@ -1747,8 +1757,15 @@ class TipCard(GlassCard):
 
 class Donut(QWidget):
     """Where the month's money goes: a ring by category with its legend beside it.
-    Hover a slice or a legend row to read it in the middle of the ring."""
+
+    Motion, all of it quiet:
+      * on new data the slices sweep in one after another and the total counts up;
+      * hover a slice or a legend row: it eases outward with a soft glow in its own colour,
+        the others dim, and the centre reads that category;
+      * a faint sheen drifts round the ring while the window is active.
+    """
     MAX_SLICES = 5
+    FPS = 30
 
     def __init__(self):
         super().__init__()
@@ -1757,12 +1774,34 @@ class Donut(QWidget):
         self.items = []          # [(label, value, color)]
         self.income = 0.0
         self.hover = -1
+        self._pop = []           # per slice 0..1, eased towards 1 for the hovered slice
+        self._t0 = time.monotonic()
         self._grow = QVariantAnimation(self)        # ring sweeps in when the data changes
-        self._grow.setDuration(700)
+        self._grow.setDuration(1100)
         self._grow.setEasingCurve(QEasingCurve.OutCubic)
         self._grow.setStartValue(0.0)
         self._grow.setEndValue(1.0)
         self._grow.valueChanged.connect(self.update)
+        self._tick = QTimer(self)
+        self._tick.setInterval(1000 // self.FPS)
+        self._tick.timeout.connect(self._frame)
+
+    def showEvent(self, e):
+        self._tick.start()
+        super().showEvent(e)
+
+    def hideEvent(self, e):
+        self._tick.stop()
+        super().hideEvent(e)
+
+    def _frame(self):
+        if not self.window().isActiveWindow() and self._grow.state() != QVariantAnimation.Running \
+                and all(abs(v - (1.0 if i == self.hover else 0.0)) < 0.01 for i, v in enumerate(self._pop)):
+            return                                  # nothing moving and nobody looking: rest
+        for i in range(len(self._pop)):
+            target = 1.0 if i == self.hover else 0.0
+            self._pop[i] += (target - self._pop[i]) * 0.22
+        self.update()
 
     def set_data(self, spend, income, color_of):
         items = [(c, v, color_of(c)) for c, v in spend if v > 0]
@@ -1771,21 +1810,29 @@ class Donut(QWidget):
             items = items[:self.MAX_SLICES - 1] + [("Rest", rest, DIM_GREY)]
         changed = [(c, round(v, 2)) for c, v, _k in items] != [(c, round(v, 2)) for c, v, _k in self.items]
         self.items, self.income = items, income
+        self._pop = [0.0] * len(items)
         if changed:
             self._grow.start()
         self.update()
 
-    # geometry
+    # ---------- geometry ----------
     def _ring(self):
-        side = min(self.height() - 8, self.width() * 0.44)
-        return QRectF(4, (self.height() - side) / 2, side, side)
+        side = min(self.height() - 12, self.width() * 0.44)
+        return QRectF(8, (self.height() - side) / 2, side, side)
 
     def _legend_rows(self):
         ring = self._ring()
-        x = ring.right() + px(28)
-        rh = min(px(38), self.height() / max(1, len(self.items)))
+        x = ring.right() + px(30)
+        rh = min(px(44), self.height() / max(1, len(self.items)))
         top = (self.height() - rh * len(self.items)) / 2
         return [QRectF(x, top + i * rh, self.width() - x - 4, rh) for i in range(len(self.items))]
+
+    def _grow_of(self, i):
+        """Staggered sweep: slice i starts a little after slice i-1."""
+        g = self._grow.currentValue() if self._grow.state() == QVariantAnimation.Running else 1.0
+        n = max(1, len(self.items))
+        start = 0.45 * i / n
+        return max(0.0, min(1.0, (g - start) / (1 - start)))
 
     def mouseMoveEvent(self, e):
         pos = e.position()
@@ -1797,7 +1844,7 @@ class Donut(QWidget):
         c = ring.center()
         dx, dy = pos.x() - c.x(), pos.y() - c.y()
         dist = math.hypot(dx, dy)
-        if ring.width() * 0.32 < dist < ring.width() * 0.52 and self.items:
+        if ring.width() * 0.30 < dist < ring.width() * 0.56 and self.items:
             ang = (math.degrees(math.atan2(dx, -dy)) + 360) % 360     # 0 at 12 o'clock, clockwise
             total = sum(v for _c, v, _k in self.items)
             acc = 0
@@ -1808,97 +1855,165 @@ class Donut(QWidget):
                     break
         if hit != self.hover:
             self.hover = hit
+            self.setCursor(Qt.PointingHandCursor if hit >= 0 else Qt.ArrowCursor)
             self.update()
 
     def leaveEvent(self, e):
         self.hover = -1
         self.update()
 
+    # ---------- painting ----------
+    def _arc(self, p, rect, start, span, pen):
+        p.setPen(pen)
+        p.setBrush(Qt.NoBrush)
+        p.drawArc(rect, int(start * 16), int(-span * 16))
+
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         ring = self._ring()
-        thick = ring.width() * 0.14
-        r = ring.adjusted(thick / 2 + 6, thick / 2 + 6, -thick / 2 - 6, -thick / 2 - 6)
+        thick = ring.width() * 0.13
+        r = ring.adjusted(thick / 2 + 10, thick / 2 + 10, -thick / 2 - 10, -thick / 2 - 10)
+        c = r.center()
         total = sum(v for _c, v, _k in self.items)
-        grow = self._grow.currentValue() if self._grow.state() else 1.0
+        t = time.monotonic() - self._t0
 
-        p.setPen(QPen(rgba(CREAM, 16), thick, Qt.SolidLine, Qt.FlatCap))
+        # track: a recessed groove
+        p.setPen(QPen(rgba(INK, 140), thick + 6, Qt.SolidLine, Qt.FlatCap))
         p.drawEllipse(r)
-        if total > 0:
-            start = 90.0                                   # Qt: degrees ccw from 3 o'clock
-            gap = 1.6 if len(self.items) > 1 else 0
-            for i, (_c, v, color) in enumerate(self.items):
-                span = 360.0 * v / total * grow
-                rr = r
-                if i == self.hover:
-                    rr = r.adjusted(-5, -5, 5, 5)
-                col = QColor(color)
-                if self.hover not in (-1, i):
-                    col = mix(INK, color, 0.45)
-                p.setPen(QPen(col, thick + (6 if i == self.hover else 0), Qt.SolidLine, Qt.FlatCap))
-                p.drawArc(rr, int((start - gap / 2) * 16), int(-(span - gap) * 16))
-                start -= span
+        p.setPen(QPen(rgba(CREAM, 14), thick, Qt.SolidLine, Qt.FlatCap))
+        p.drawEllipse(r)
 
-        # centre
-        c = ring.center()
+        # inner well: soft light from the hovered colour (or sage), so the centre feels lit
+        glow_col = self.items[self.hover][2] if 0 <= self.hover < len(self.items) else SAGE
+        inner = r.width() / 2 - thick / 2
+        g = QRadialGradient(c, inner)
+        g.setColorAt(0, rgba(glow_col, 34 if self.hover >= 0 else 18))
+        g.setColorAt(1, rgba(glow_col, 0))
+        p.setPen(Qt.NoPen)
+        p.setBrush(g)
+        p.drawEllipse(c, inner, inner)
+
+        if total > 0:
+            gap = 4.0 if len(self.items) > 1 else 0          # degrees of clear space between slices
+            # a round cap sticks out by half the stroke: trim each arc by that much at both ends
+            cap = math.degrees((thick / 2) / max(1.0, r.width() / 2)) if gap else 0
+            start = 90.0                                     # Qt: degrees ccw from 3 o'clock
+            for i, (_label, v, color) in enumerate(self.items):
+                full = 360.0 * v / total
+                drawn = full * self._grow_of(i) - gap
+                round_ = drawn > 2 * cap + 0.5
+                span = max(0.0, drawn - (2 * cap if round_ else 0))
+                pop = self._pop[i] if i < len(self._pop) else 0
+                dim = self.hover not in (-1, i)
+                rr = r.adjusted(-5 * pop, -5 * pop, 5 * pop, 5 * pop)
+                if span > 0.3 or (drawn > 0.3 and not round_):
+                    s0 = start - gap / 2 - (cap if round_ else 0)
+                    if not round_:
+                        span = max(0.3, drawn)
+                    capstyle = Qt.RoundCap if round_ else Qt.FlatCap
+                    if pop > 0.02:                           # glow: wide, soft passes in its colour
+                        for w_, a_ in ((thick + 20, 22), (thick + 10, 36)):
+                            self._arc(p, rr, s0, span, QPen(rgba(color, a_ * pop), w_, Qt.SolidLine,
+                                                            capstyle))
+                    # fill: conical gradient along the slice, lighter at its leading edge
+                    cg = QConicalGradient(c, s0 - span)
+                    base = mix(INK, color, 0.42) if dim else QColor(color)
+                    cg.setColorAt(0.0, base)
+                    cg.setColorAt(min(0.999, span / 360.0), mix(base, CREAM_HI, 0.30 if not dim else 0.08))
+                    cg.setColorAt(1.0, base)
+                    self._arc(p, rr, s0, span, QPen(QBrush(cg), thick + 6 * pop, Qt.SolidLine, capstyle))
+                start -= full
+
+            # sheen: a faint highlight drifting round the ring (one turn every 24 s)
+            ang = 90 - (t * 15) % 360
+            sg = QConicalGradient(c, ang)
+            sg.setColorAt(0.00, rgba(CREAM_HI, 0))
+            sg.setColorAt(0.04, rgba(CREAM_HI, 34))
+            sg.setColorAt(0.09, rgba(CREAM_HI, 0))
+            sg.setColorAt(1.00, rgba(CREAM_HI, 0))
+            p.setPen(QPen(QBrush(sg), thick * 0.55, Qt.SolidLine, Qt.FlatCap))
+            p.drawEllipse(r)
+
+        # centre text
         box = QRectF(c.x() - r.width() / 2 + thick, c.y() - 46, r.width() - 2 * thick, 92)
+        g_all = self._grow.currentValue() if self._grow.state() == QVariantAnimation.Running else 1.0
         if 0 <= self.hover < len(self.items):
             label, value, color = self.items[self.hover]
             top, mid = label.upper(), money(value)
             low = f"{round(100 * value / total)}% of bills"
+            top_col = color
         else:
-            top, mid = "BILLS THIS MONTH", money(total)
+            top, mid = "THIS MONTH", money(total * g_all)          # counts up with the sweep
             low = f"of {money(self.income)} in" if self.income else "nothing in yet"
-        p.setPen(MUTED)
+            top_col = MUTED
+        p.setPen(top_col)
         p.setFont(font(T_CAPTION - 1, QFont.DemiBold))
-        if QFontMetrics(p.font()).horizontalAdvance(top) > box.width():
-            top = "THIS MONTH" if self.hover == -1 else top
         p.drawText(QRectF(box.left() - 10, box.top(), box.width() + 20, 24), Qt.AlignCenter,
                    QFontMetrics(p.font()).elidedText(top, Qt.ElideRight, int(box.width() + 20)))
-        p.setPen(CREAM)
+        p.setPen(CREAM_HI)
         size = 22                                   # shrink until it fits inside the ring
         while size > 13 and QFontMetrics(font(size, QFont.Bold)).horizontalAdvance(mid) > box.width() + 8:
             size -= 1
         p.setFont(font(size, QFont.Bold))
         p.drawText(QRectF(box.left() - 20, box.top() + 22, box.width() + 40, 40), Qt.AlignCenter, mid)
         p.setPen(SOFT)
-        p.setFont(hand_font(20))
+        hs = 20
+        while hs > 13 and QFontMetrics(hand_font(hs)).horizontalAdvance(low) > box.width() + 4:
+            hs -= 1
+        p.setFont(hand_font(hs))
         p.drawText(QRectF(box.left() - 20, box.top() + 60, box.width() + 40, 32), Qt.AlignCenter, low)
 
         # legend
         if not self.items:
-            p.setPen(MUTED)
-            p.setFont(font(T_BODY))
-            x = ring.right() + px(34)
+            p.setPen(SOFT)
+            p.setFont(font(T_BODY - 1))
+            x = ring.right() + px(30)
             p.drawText(QRectF(x, 0, self.width() - x, self.height()),
                        Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap,
                        "This month's bills show up here,\nsorted by category.")
             return
         for i, (rect, (label, value, color)) in enumerate(zip(self._legend_rows(), self.items)):
+            pop = self._pop[i] if i < len(self._pop) else 0
             on = i == self.hover
-            if on:
+            if pop > 0.02:
                 p.setPen(Qt.NoPen)
-                p.setBrush(rgba(CREAM, 14))
-                p.drawRoundedRect(rect.adjusted(-10, 2, 0, -2), 12, 12)
+                p.setBrush(rgba(color, 26 * pop))
+                p.drawRoundedRect(rect.adjusted(-10, 2, 0, -2), R_BTN, R_BTN)
+            text_h = rect.height() * 0.66
+            line = QRectF(rect.left(), rect.top(), rect.width(), text_h)
+            # dot
             p.setPen(Qt.NoPen)
             p.setBrush(color)
-            p.drawEllipse(QPointF(rect.left() + 6, rect.center().y()), 6, 6)
-            # name and share only: the amount is one hover away, in the middle of the ring
+            p.drawEllipse(QPointF(line.left() + 6, line.center().y() + 2), 5 + pop, 5 + pop)
+            # share, right
             f_pct = font(T_BODY - 1, QFont.DemiBold)
-            f_name = font(T_BODY - 1, QFont.DemiBold if on else QFont.Medium)
             pct = f"{round(100 * value / total)}%"
             pw = QFontMetrics(f_pct).horizontalAdvance("100%") + 4
-            p.setPen(CREAM if on else SOFT)
             p.setFont(f_pct)
-            p.drawText(QRectF(rect.right() - pw - 4, rect.top(), pw, rect.height()),
+            p.setPen(CREAM_HI if on else SOFT)
+            p.drawText(QRectF(line.right() - pw - 4, line.top() + 2, pw, line.height()),
                        Qt.AlignVCenter | Qt.AlignRight, pct)
-            name_w = rect.width() - 24 - pw - 12
+            # name
+            name_w = line.width() - 24 - pw - 12
+            f_name = font(T_BODY - 1, QFont.DemiBold if on else QFont.Medium)
             p.setFont(f_name)
-            p.setPen(CREAM if on or self.hover == -1 else SOFT)
-            p.drawText(QRectF(rect.left() + 24, rect.top(), max(0, name_w), rect.height()),
+            p.setPen(CREAM_HI if on or self.hover == -1 else MUTED)
+            p.drawText(QRectF(line.left() + 22, line.top() + 2, max(0, name_w), line.height()),
                        Qt.AlignVCenter | Qt.AlignLeft,
                        QFontMetrics(f_name).elidedText(label, Qt.ElideRight, int(max(0, name_w))))
+            # share bar under the name: grows with the sweep
+            bar = QRectF(line.left() + 22, rect.top() + text_h + 5, line.width() - 26, 3)
+            p.setPen(Qt.NoPen)
+            p.setBrush(rgba(CREAM, 14))
+            p.drawRoundedRect(bar, 1.5, 1.5)
+            fill = QRectF(bar.left(), bar.top(), bar.width() * value / total * self._grow_of(i), 3)
+            if fill.width() > 0.5:
+                bg = QLinearGradient(fill.topLeft(), fill.topRight())
+                bg.setColorAt(0, mix(INK, color, 0.55))
+                bg.setColorAt(1, color)
+                p.setBrush(bg)
+                p.drawRoundedRect(fill, 1.5, 1.5)
 
 
 def when_text(b, today=None):

@@ -18,6 +18,12 @@
   third, sage glow joins it); the waves run at 30 fps inside a space too.
 - **Calmer shapes.** Soft rectangles instead of pills: 10 px buttons and fields, 18 px cards, 22 px window.
   Shorter buttons and fields, lighter shadows, and the toast is a small card.
+- **A livelier ring.** "Where it goes" slices sweep in one after another while the total counts up; each
+  slice is a rounded, gradient-lit segment with clean gaps; hovering a slice or legend row eases it outward
+  with a soft glow in its own colour, dims the rest and lights the centre; a faint sheen drifts round the ring;
+  legend rows carry a share bar that grows with the sweep.
+- **Centred.** New entry (and the AI reader settings) open as a centred dialog that rises into place instead
+  of a panel from the right; the Bills filters and Income line sit centred over their tables.
 - **Simpler tables.** Bills: status, name, category, when, amount (notes on hover). Income: date, source,
   category, amount (↻ for monthly; notes and document on hover).
 - **Scan page.** The toolbar wraps on narrow windows; *Remove* and *Clear all* move to the footer and only

@@ -708,7 +708,7 @@ class Sheet(GlassCard):
 
 
 class SidePanel(QWidget):
-    """Overlay: dimmed scrim + a floating acrylic sheet sliding in from the right.
+    """Overlay: dimmed scrim + a floating acrylic sheet, centred, rising gently into place.
     Every panel in the app (reader settings, new entry) moves and closes the same way:
     Esc or a click on the dimmed area closes it."""
     W = px(470)
@@ -719,6 +719,8 @@ class SidePanel(QWidget):
         self.hide()
         self._fade = 0.0
         self.sheet = Sheet(self)
+        self._fx = QGraphicsOpacityEffect(self.sheet)
+        self.sheet.setGraphicsEffect(self._fx)
         self._anim = QVariantAnimation(self)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.valueChanged.connect(self._step)
@@ -747,11 +749,17 @@ class SidePanel(QWidget):
             self.hide()
             self.closed.emit()
 
+    MAX_H = px(760)
+
     def _place(self):
-        m = 18
-        h = self.height() - 2 * m
-        x = self.width() - self.W - m + int((1 - self._fade) * (self.W + 40))
-        self.sheet.setGeometry(x, m, self.W, h)
+        m = 24
+        h = min(self.height() - 2 * m, self.MAX_H)
+        x = (self.width() - self.W) // 2
+        y = (self.height() - h) // 2 + int((1 - self._fade) * 36)     # rises 36 px as it fades in
+        self.sheet.setGeometry(x, y, self.W, h)
+        if self._fx is not None:
+            self._fx.setOpacity(self._fade)
+            self._fx.setEnabled(self._fade < 0.999)                    # no effect cost once shown
 
     def resizeEvent(self, e):
         self._place()
