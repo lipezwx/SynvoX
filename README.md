@@ -41,9 +41,9 @@ computer. *Switch space* in the top bar goes back to the welcome screen; Synvox 
 
 | Tab | What it does |
 |---|---|
-| **Overview** | **Today**, in plain words: a headline for the day, what's overdue or due this week, this month in/out, money still expected and where the month should end, next to your **balance** and what you can **safely spend per day** until the month ends. **Where it goes**: a ring of this month's bills by category (hover a slice or a legend row). **Coming up**: the next bills with "In 3 days" / "2 days late". Starting balance and **Export report XLSX** sit in one quiet line at the bottom. |
-| **Bills** | What you owe, with status: *Overdue*, *Due soon* (7 days), *Open*, *Paid*. Filter pills show a count each; a *When* column says it in words (*Today*, *In 3 days*, *2 days late*, *Paid 03/12*). Select a bill and only the actions that apply appear (*Mark paid*, *Mark unpaid*, *Category ▾*, *Open document*, *Delete*). Double-click switches paid / unpaid. |
-| **Income** | What came in. Turn on *Repeats every month* for salary and other regular income so it counts toward the forecast. |
+| **Overview** | One column, top to bottom. **Today**: the date, one sentence on how things stand, and three numbers: **Balance**, **Still to pay** this month, and **Safe per day** until the month ends. **Today's suggestion**: one thing to do today (see below). **Next up**: the next four bills, with *In 3 days* / *2 days late*. **Where it goes**: this month's bills by category, as a ring (hover for amounts). *Starting balance* and *Export* sit in the Today card's corner. |
+| **Bills** | What you owe, with status: *Overdue*, *Due soon* (7 days), *Open*, *Paid*. Five columns: status, name, category, *When* in words (*Today*, *In 3 days*, *2 days late*, *Paid 03/12*), amount; notes show when you hover the name. Select a bill and only the actions that apply appear (*Mark paid*, *Mark unpaid*, *Category ▾*, *Open document*, *Delete*). Double-click switches paid / unpaid. |
+| **Income** | What came in: date, source, category, amount. ↻ marks income that repeats every month; turn on *Repeats every month* for salary so it counts toward the forecast. |
 | **Scan** | The invoice extractor: drop PDFs, review the table, then **Add to bills** (pick a category) or, in Company mode, **Export XLSX** to the *Contas a Pagar* model. The same bill scanned twice (supplier + number + amount) is skipped. |
 
 #### Adding entries: Personal vs Company
@@ -102,6 +102,17 @@ The New entry sheet picks the category as you type the name (*✦ auto*), until 
 | PEDIDO | Purchase-order patterns |
 | TIPO OPERAÇÃO | `NF`, `CTE`, `Fatura` detected; otherwise the default chosen in the app |
 | LANÇADO POR / DATA INCLUSÃO | The operator field and today's date |
+
+#### Today's suggestion
+
+Overview shows **one** suggestion a day, the single most useful thing to do now (*"Pay Enel (R$ 92,30) today:
+it is 2 days late…"*, *"Set aside R$ 227,50 for USF, due tomorrow…"*, *"Moving R$ 80 to savings now…"*).
+
+- With an **AI reader** set up and on (next section), your model writes it, once a day, cached until tomorrow.
+  It only receives totals: balance, this month in and out, what's due, bills by category. No names of
+  people, employers or suppliers, no notes, no documents.
+- Without one, or if the model can't be reached, Synvox picks it with its own rules from local data, and it
+  updates as your numbers change. Hover the line under the suggestion to see why the model wasn't used.
 
 ## AI reader (recommended)
 
@@ -223,6 +234,7 @@ src/synvox_invoice/
   ocr.py         OCR engines (Tesseract, RapidOCR), page rendering, OCR text clean-up
   finance.py     ledger: bills, income, balance, forecast, daily brief, report export (SQLite, no GUI code)
   categorize.py  smart categories: keyword rules for Brazilian bills and income (no GUI code)
+  daily_tip.py   today's suggestion: rules, the AI prompt, the per-day cache (no GUI code)
   app.py         Qt window, glass buttons, drop zone, review table, mode switching
   finance_ui.py  welcome screen (waves, handwriting), tab bar, New entry sheet, Bills / Income / Overview
   theme.py       Synvox design tokens (Ink/Cream tonal ramp), type scale and stylesheet

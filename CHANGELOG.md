@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.7.0 (2026-12-09)
+
+- **Less to read.** Overview is now one centred column: the date, one sentence, and three numbers
+  (Balance, Still to pay, Safe per day), then one suggestion, the next four bills, and where the month's money
+  goes. The list of brief lines, the legend amounts (now on hover) and the bottom settings row are gone.
+- **One suggestion a day, from your AI model.** With the AI reader set up, the model writes today's
+  suggestion from totals only (no names, notes or documents), once a day. Without it, or if the call fails,
+  Synvox's own rules pick the most useful thing to do, and say so.
+- **Sidebar navigation.** Space, pages and the one primary action move into a vertical sidebar, so pages
+  no longer stretch sideways. On windows narrower than 1180 px it folds into an icon rail.
+- **Calmer shapes.** Soft rectangles instead of pills: 10 px buttons and fields, 18 px cards, 22 px window.
+  Buttons, fields and tabs are shorter, shadows lighter, and the toast is a small card.
+- **Simpler tables.** Bills: status, name, category, when, amount (notes on hover). Income: date, source,
+  category, amount (↻ for monthly; notes and document on hover).
+- **Scan toolbar wraps** onto a second line on narrow windows instead of running off the edge.
+
 ## 1.6.0 (2026-12-07)
 
 - **Installers for Windows, macOS and Linux.** Each release now ships a Windows setup `.exe`, a macOS `.dmg`

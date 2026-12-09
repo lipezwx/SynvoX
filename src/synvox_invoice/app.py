@@ -5,11 +5,12 @@ import threading
 import time
 from datetime import datetime
 
-from PySide6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnimation, QRectF, QSize,
+from PySide6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize,
                             Qt, QTimer, QVariantAnimation, Signal)
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QImage, QKeySequence, QLinearGradient,
                            QPainter, QPainterPath, QPen, QRadialGradient, QShortcut)
-from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication, QComboBox,
+from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication, QComboBox, QLayout,
+                               QSizePolicy,
                                QFileDialog, QFrame, QGraphicsDropShadowEffect,
                                QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizeGrip, QStackedWidget, QStyledItemDelegate, QTableWidget,
@@ -17,7 +18,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication,
 
 from . import APP_NAME, __version__, ai_vision, core, ocr, paths, winfx
 from .theme import (BTN_H, CREAM, CREAM_DIM, CREAM_HI, DANGER, FIELD_H, FOREST, FOREST_DEEP, INK,
-                    MUTED, R_CARD, SAGE, SOFT, STYLE, SURFACE, T_BODY, T_CAPTION, T_LARGE, T_TITLE, css,
+                    MUTED, R_BTN, R_CARD, R_WIN, SAGE, SOFT, STYLE, SURFACE, T_BODY, T_CAPTION, T_LARGE, T_TITLE, css,
                     font, hand_font, mix, px, rgba)
 
 TIPOS = ["NF", "CTE", "Serviço", "Fatura"]
@@ -152,13 +153,13 @@ class GlassButton(HoverMixin, QPushButton):
 
         self._fx = QGraphicsDropShadowEffect(self)
         if kind == "primary":
-            self._fx.setColor(rgba(SAGE, 95))
-            self._fx.setOffset(0, 6)
-            self._blur = 34
+            self._fx.setColor(rgba(SAGE, 70))
+            self._fx.setOffset(0, 3)
+            self._blur = 18
         else:
-            self._fx.setColor(QColor(0, 0, 0, 110))
-            self._fx.setOffset(0, 5)
-            self._blur = 22
+            self._fx.setColor(QColor(0, 0, 0, 70))
+            self._fx.setOffset(0, 2)
+            self._blur = 10
         self._fx.setBlurRadius(self._blur)
         self.setGraphicsEffect(self._fx)
 
@@ -176,7 +177,7 @@ class GlassButton(HoverMixin, QPushButton):
         return self.sizeHint()
 
     def _on_hover(self, v):
-        self._fx.setBlurRadius(self._blur + 14 * v)
+        self._fx.setBlurRadius(self._blur + 8 * v)
         super()._on_hover(v)
 
     def changeEvent(self, e):
@@ -196,7 +197,7 @@ class GlassButton(HoverMixin, QPushButton):
             p.translate(-c)
         if not self.isEnabled():
             p.setOpacity(0.38)
-        r = rect.height() / 2
+        r = rect.height() / 2 if self._circle else R_BTN
 
         if self.kind == "primary":
             fill = CREAM_DIM if self.isDown() else mix(CREAM, CREAM_HI, h)
@@ -204,7 +205,7 @@ class GlassButton(HoverMixin, QPushButton):
             p.setBrush(fill)
             p.drawRoundedRect(rect, r, r)
             sheen = QLinearGradient(rect.topLeft(), rect.bottomLeft())
-            sheen.setColorAt(0, QColor(255, 255, 255, 110))
+            sheen.setColorAt(0, QColor(255, 255, 255, 60))
             sheen.setColorAt(0.55, QColor(255, 255, 255, 0))
             p.setBrush(sheen)
             p.drawRoundedRect(rect, r, r)
@@ -343,6 +344,65 @@ def paint_acrylic(widget, p, path, tint_alpha=150, veil=14):
     p.fillPath(path, g)
     p.fillPath(path, QBrush(noise_tile()))
     p.restore()
+
+
+class FlowLayout(QLayout):
+    """Lays widgets out left to right and wraps to a new line when the row is full,
+    so a toolbar never runs off the side of a narrow window."""
+
+    def __init__(self, hspacing=18, vspacing=12):
+        super().__init__()
+        self._items, self._h, self._v = [], hspacing, vspacing
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item):
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, i):
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i):
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):
+        return Qt.Orientations(0)
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, w):
+        return self._place(QRect(0, 0, w, 0), dry=True)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._place(rect, dry=False)
+
+    def sizeHint(self):
+        return self.minimumSize()
+
+    def minimumSize(self):
+        size = QSize()
+        for it in self._items:
+            size = size.expandedTo(it.minimumSize())
+        return size
+
+    def _place(self, rect, dry):
+        x, y, line_h = rect.x(), rect.y(), 0
+        for it in self._items:
+            if it.widget() is not None and it.widget().isHidden():   # hidden on purpose
+                continue
+            hint = it.sizeHint()
+            if x + hint.width() > rect.right() + 1 and line_h > 0:
+                x, y = rect.x(), y + line_h + self._v
+                line_h = 0
+            if not dry:
+                it.setGeometry(QRect(QPoint(x, y), hint))
+            x += hint.width() + self._h
+            line_h = max(line_h, hint.height())
+        return y + line_h - rect.y()
 
 
 class GlassCard(QFrame):
@@ -550,7 +610,7 @@ class Toast(QLabel):
         self.setStyleSheet(f"""
             QLabel {{
                 background: rgba(18,26,22,236); color: {CREAM.name()};
-                border: 1px solid {border}; border-radius: 26px; padding: 15px 30px;
+                border: 1px solid {border}; border-radius: 12px; padding: 12px 22px;
             }}
         """)
         self.setText(text)
@@ -594,7 +654,7 @@ class ReaderChip(HoverMixin, QAbstractButton):
         p.setRenderHint(QPainter.Antialiasing)
         h = self._hover
         rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        r = rect.height() / 2
+        r = R_BTN
         p.setBrush(glass_fill(rect, h, top=26, bottom=12, lift=26))
         p.setPen(glass_edge(rect, h))
         p.drawRoundedRect(rect, r, r)
@@ -625,7 +685,7 @@ class ReaderChip(HoverMixin, QAbstractButton):
 
 
 class Sheet(GlassCard):
-    radius = 30
+    radius = R_CARD + 4
 
     def paintEvent(self, e):
         p = QPainter(self)
@@ -692,14 +752,14 @@ class SidePanel(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         clip = QPainterPath()
-        clip.addRoundedRect(QRectF(self.rect()), 30, 30)
+        clip.addRoundedRect(QRectF(self.rect()), R_WIN, R_WIN)
         p.fillPath(clip, rgba(INK, 120 * self._fade))
         # shadow under the sheet
         r = QRectF(self.sheet.geometry())
         p.setPen(Qt.NoPen)
         for i in range(10, 0, -1):
             p.setBrush(QColor(0, 0, 0, int(9 * self._fade)))
-            p.drawRoundedRect(r.adjusted(-i * 2, -i * 2 + 10, i * 2, i * 2 + 10), 30 + i * 2, 30 + i * 2)
+            p.drawRoundedRect(r.adjusted(-i * 2, -i * 2 + 10, i * 2, i * 2 + 10), R_CARD + i * 2, R_CARD + i * 2)
 
     def mousePressEvent(self, e):
         if not self.sheet.geometry().contains(e.position().toPoint()):
@@ -978,8 +1038,8 @@ class App(QWidget):
         self._mode_file = os.path.join(paths.data_dir(), "last_mode.txt")
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(40, 22, 40, 26)
-        layout.setSpacing(16)
+        layout.setContentsMargins(28, 16, 28, 24)
+        layout.setSpacing(12)
         layout.addWidget(self.top_bar())
 
         # page 0: welcome (Company / Personal) · page 1: the workspace for the chosen mode
@@ -988,23 +1048,20 @@ class App(QWidget):
         self.welcome.chosen.connect(self.open_mode)
         self.pages.addWidget(self.welcome)
 
+        # the workspace: a quiet sidebar (space, navigation, the one primary action) and a
+        # content column. Vertical navigation keeps the page from sprawling sideways.
         work = QWidget()
-        wl = QVBoxLayout(work)
+        root = QHBoxLayout(work)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(22)
+        root.addWidget(self.sidebar())
+
+        content = QWidget()
+        wl = QVBoxLayout(content)
         wl.setContentsMargins(0, 0, 0, 0)
-        wl.setSpacing(16)
-        head = QHBoxLayout()
-        head.setSpacing(14)
-        head.addWidget(self.title_block())
-        head.addStretch()
-        self.btn_new = GlassButton("＋  New", kind="primary", height=58, hpad=30)
-        self.btn_new.clicked.connect(self._primary)
-        head.addWidget(self.btn_new, 0, Qt.AlignBottom)
-        self.tabs = finance_ui.Segmented(finance_ui.TAB_LABELS)
-        for i, b in enumerate(self.tabs.buttons):
-            b.setToolTip(f"Ctrl+{i + 1}")
-        self.tabs.changed.connect(self.show_tab)
-        head.addWidget(self.tabs, 0, Qt.AlignBottom)
-        wl.addLayout(head)
+        wl.setSpacing(14)
+        wl.addWidget(self.title_block())
+        root.addWidget(content, 1)
 
         scan = self.scan_page = QWidget()
         sl = QVBoxLayout(scan)
@@ -1013,7 +1070,7 @@ class App(QWidget):
         self.drop = DropZone()
         self.drop.clicked.connect(self.browse)
         sl.addWidget(self.drop)
-        sl.addLayout(self.controls())
+        sl.addWidget(self.controls())
         sl.addWidget(self.build_list(), 1)
         sl.addLayout(self.footer())
 
@@ -1058,11 +1115,11 @@ class App(QWidget):
     # ---------- top bar ----------
     def top_bar(self):
         bar = QFrame()
-        bar.setFixedHeight(48)
+        bar.setFixedHeight(40)
         lay = QHBoxLayout(bar)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
-        lay.addWidget(LogoMark(34), 0, Qt.AlignVCenter)
+        lay.addWidget(LogoMark(30), 0, Qt.AlignVCenter)
         lay.addStretch()
 
         version = QLabel(f"v{__version__}")
@@ -1071,14 +1128,8 @@ class App(QWidget):
         lay.addWidget(version)
         lay.addSpacing(6)
 
-        self.btn_switch = GlassButton("Switch space", height=42, px=14, hpad=22)
-        self.btn_switch.setToolTip("Go back and choose Company or Personal")
-        self.btn_switch.clicked.connect(self.back_to_welcome)
-        self.btn_switch.hide()
-        lay.addWidget(self.btn_switch)
-
-        btn_min = GlassButton("—", height=42, px=15, circle=True)
-        btn_close = GlassButton("✕", height=42, px=15, circle=True)
+        btn_min = GlassButton("—", height=36, px=14, circle=True)
+        btn_close = GlassButton("✕", height=36, px=14, circle=True)
         for b in (btn_min, btn_close):
             b.setFocusPolicy(Qt.NoFocus)             # window chrome, not part of the tab order
         btn_min.setToolTip("Minimize")
@@ -1089,25 +1140,74 @@ class App(QWidget):
         lay.addWidget(btn_close)
         return bar
 
-    # ---------- large title ----------
+    # ---------- sidebar ----------
+    def sidebar(self):
+        side = self.side = GlassCard()
+        side.setFixedWidth(px(236))
+        self._compact = False
+        lay = self.side_lay = QVBoxLayout(side)
+        lay.setContentsMargins(14, 18, 14, 14)
+        lay.setSpacing(4)
+
+        hour = datetime.now().hour
+        hello = QLabel("Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening")
+        hello.setFont(hand_font(24))
+        hello.setStyleSheet(f"color: {SAGE.name()};")
+        hello.setContentsMargins(8, 0, 0, 0)
+        self.hello_lbl = hello
+        self.space_lbl = QLabel("")
+        self.space_lbl.setFont(font(T_TITLE - 2, QFont.Bold))
+        self.space_lbl.setStyleSheet(f"color: {CREAM.name()};")
+        self.space_lbl.setContentsMargins(8, 0, 0, 0)
+        lay.addWidget(hello)
+        lay.addWidget(self.space_lbl)
+        lay.addSpacing(18)
+
+        self.tabs = self._fui.NavRail(self._fui.TAB_LABELS)
+        for i, b in enumerate(self.tabs.buttons):
+            b.setToolTip(f"Ctrl+{i + 1}")
+        self.tabs.changed.connect(self.show_tab)
+        lay.addWidget(self.tabs)
+        lay.addStretch()
+
+        self.btn_new = GlassButton("＋  New", kind="primary", height=44, px=15, hpad=16)
+        self.btn_new.clicked.connect(self._primary)
+        self.btn_switch = GlassButton("Switch space", height=40, px=14, hpad=16)
+        self.btn_switch.setToolTip("Go back and choose Company or Personal")
+        self.btn_switch.clicked.connect(self.back_to_welcome)
+        for b in (self.btn_new, self.btn_switch):
+            b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            lay.addWidget(b)
+            lay.addSpacing(4)
+        return side
+
+    def set_compact(self, on):
+        """Narrow window: the sidebar becomes an icon rail so the page keeps its width."""
+        if on == self._compact:
+            return
+        self._compact = on
+        self.side.setFixedWidth(px(72) if on else px(236))
+        self.side_lay.setContentsMargins(*((10, 18, 10, 14) if on else (14, 18, 14, 14)))
+        self.hello_lbl.setVisible(not on)
+        self.space_lbl.setVisible(not on)
+        self.tabs.set_compact(on)
+        self.btn_switch.setText("⇄" if on else "Switch space")
+        self._update_primary()
+
+    # ---------- page title ----------
     def title_block(self):
         box = QWidget()
         lay = QVBoxLayout(box)
-        lay.setContentsMargins(2, 0, 0, 0)
+        lay.setContentsMargins(4, 0, 0, 0)
         lay.setSpacing(0)
-
-        hour = datetime.now().hour
-        greeting = ("Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening")
-        hello = QLabel(greeting)
-        hello.setFont(hand_font(30))
-        hello.setStyleSheet(f"color: {SAGE.name()};")
-
-        self.title_lbl = QLabel("Invoice Extractor")
-        self.title_lbl.setFont(font(T_LARGE, QFont.Bold))
+        self.title_lbl = QLabel("Overview")
+        self.title_lbl.setFont(font(T_LARGE - 8, QFont.Bold))
         self.title_lbl.setStyleSheet(f"color: {CREAM.name()};")
-
-        lay.addWidget(hello)
+        self.subtitle_lbl = QLabel("")
+        self.subtitle_lbl.setFont(font(T_BODY - 1))
+        self.subtitle_lbl.setStyleSheet(f"color: {MUTED.name()};")
         lay.addWidget(self.title_lbl)
+        lay.addWidget(self.subtitle_lbl)
         return box
 
     # ---------- modes (company / personal) ----------
@@ -1137,7 +1237,8 @@ class App(QWidget):
             if w is not self.scan_page:
                 self.tab_stack.removeWidget(w)
                 w.deleteLater()
-        self.overview_page = fui.OverviewPage(self.ledger, mode, note)
+        self.overview_page = fui.OverviewPage(self.ledger, mode, note, ai_settings=lambda: self.ai)
+        self.overview_page.setup_ai.connect(lambda: self.ai_panel.open_panel(self.ai))
         self.bills_page = fui.BillsPage(self.ledger, mode, note)
         self.income_page = fui.IncomePage(self.ledger, mode, note)
         self.overview_page.go_bills.connect(lambda: self.tabs.set_index(fui.T_BILLS))
@@ -1151,7 +1252,7 @@ class App(QWidget):
             self.tab_stack.insertWidget(k, pg)
 
         manual = finance.MANUAL_ENTRY[mode]
-        self.title_lbl.setText(f"{finance.MODES[mode]} finance")
+        self.space_lbl.setText(f"{finance.MODES[mode]} finance")
         self.in_tipo.clear()
         self.in_tipo.addItems(TIPOS if mode == "company" else ["Conta", "Boleto", "Fatura", "NF"])
         self.bill_cat.clear()
@@ -1162,7 +1263,6 @@ class App(QWidget):
         self.btn_export.setVisible(mode == "company")
         self.box_user.setVisible(mode == "company")
         self.box_tipo.setVisible(mode == "company")
-        self.btn_switch.show()
         self.waves.set_calm(True)
         self.pages.setCurrentIndex(1)
         self._update_badges()
@@ -1184,7 +1284,7 @@ class App(QWidget):
         act = self._fui.primary_action(self.mode, self.tabs.index()) if self.mode else None
         self.btn_new.setVisible(act is not None)
         if act:
-            self.btn_new.setText(act[0])
+            self.btn_new.setText("＋" if self._compact else act[0])
             self.btn_new.setToolTip(act[2])
             self._act = act[1]
 
@@ -1213,14 +1313,18 @@ class App(QWidget):
             self.tabs.set_index(target)
 
     def back_to_welcome(self):
-        self.btn_switch.hide()
         self.welcome.last_mode = self.mode
         self.pages.setCurrentIndex(0)
         self.waves.set_calm(False)
         self.welcome.play()
 
+    PAGE_SUB = {0: "Where you stand today", 1: "What you owe, and when",
+                2: "What came in", 3: "Drop invoice PDFs to read them into a table"}
+
     def show_tab(self, i):
         self.tab_stack.setCurrentIndex(i)
+        self.title_lbl.setText(self._fui.TAB_TITLES[i])
+        self.subtitle_lbl.setText(self.PAGE_SUB.get(i, ""))
         self._update_primary()
         page = self.tab_stack.currentWidget()
         if page is not self.scan_page and hasattr(page, "refresh"):
@@ -1231,7 +1335,7 @@ class App(QWidget):
             return
         s = self.ledger.summary()
         n = s.overdue_count + s.due_soon_count
-        self.tabs.set_badge(self._fui.T_BILLS, f"· {n}" if n else "")
+        self.tabs.set_badge(self._fui.T_BILLS, str(n) if n else "", alert=bool(s.overdue_count))
 
     def export_report(self):
         default = os.path.join(os.path.dirname(paths.default_export_path()),
@@ -1249,8 +1353,7 @@ class App(QWidget):
 
     # ---------- controls ----------
     def controls(self):
-        row = QHBoxLayout()
-        row.setSpacing(18)
+        row = FlowLayout(16, 12)                  # wraps on narrow windows instead of overflowing
 
         def field(caption, widget, tip=None):
             box = QWidget()
@@ -1268,13 +1371,13 @@ class App(QWidget):
 
         self.in_user = QLineEdit()
         self.in_user.setPlaceholderText(core.DEFAULT_LANCADO_POR)
-        self.in_user.setFixedSize(250, FIELD_H)
+        self.in_user.setFixedSize(px(170), FIELD_H)
         self.in_user.setText(core.DEFAULT_LANCADO_POR)
 
         self.in_tipo = QComboBox()
         self.in_tipo.setEditable(True)
         self.in_tipo.addItems(TIPOS)
-        self.in_tipo.setFixedSize(190, FIELD_H)
+        self.in_tipo.setFixedSize(px(150), FIELD_H)
 
         self.sw_ocr = Switch()
         self.sw_ocr.setChecked(ocr.enabled())
@@ -1307,16 +1410,16 @@ class App(QWidget):
         row.addWidget(self.box_tipo)
         row.addWidget(field("READER", self.chip))
         row.addWidget(field("LOCAL OCR", ocr_row))
-        row.addStretch()
-        actions = QHBoxLayout()
+        acts = QWidget()
+        actions = QHBoxLayout(acts)
+        actions.setContentsMargins(0, 0, 0, 0)
         actions.setSpacing(10)
         actions.addWidget(self.btn_rm)
         actions.addWidget(self.btn_clear)
-        bottom = QVBoxLayout()
-        bottom.addSpacing(T_CAPTION + 7 + 4)       # align the buttons with the fields, not the captions
-        bottom.addLayout(actions)
-        row.addLayout(bottom)
-        return row
+        row.addWidget(field(" ", acts))           # blank caption: buttons line up with the fields
+        holder = QWidget()
+        holder.setLayout(row)
+        return holder
 
     def _ocr_toggled(self, on):
         tip = ("Read scanned or image-only PDFs with OCR (slower)." if on
@@ -1390,32 +1493,32 @@ class App(QWidget):
     # ---------- footer ----------
     def footer(self):
         row = QHBoxLayout()
-        row.setSpacing(20)
+        row.setSpacing(12)
         left = QVBoxLayout()
         left.setSpacing(2)
         self.summary = QLabel("")
-        self.summary.setFont(font(T_TITLE, QFont.DemiBold))
+        self.summary.setFont(font(T_TITLE - 4, QFont.DemiBold))
+        self.summary.setMinimumWidth(10)
         self.hint = QLabel("")
         self.hint.setFont(font(T_CAPTION))
         self.hint.setStyleSheet(f"color: {MUTED.name()};")
         left.addWidget(self.summary)
         left.addWidget(self.hint)
 
-        self.btn_export = GlassButton("Export XLSX", height=58, px=18,
-                                      weight=QFont.Bold, hpad=46)
+        self.btn_export = GlassButton("Export XLSX", height=44, px=15,
+                                      weight=QFont.DemiBold, hpad=20)
         self.btn_export.clicked.connect(self.export)
 
         self.bill_cat = QComboBox()
-        self.bill_cat.setFixedSize(px(210), 58)
+        self.bill_cat.setFixedSize(px(180), 44)
         self.bill_cat.setToolTip("Category for the bills you add from this list.\n"
                                  "Auto category files each bill by its supplier: what you chose "
                                  "before for that supplier, or rules (Enel → Utilities, CT-e → Freight…)")
-        self.btn_to_bills = GlassButton("Add to bills", kind="primary", height=58, px=18,
-                                        weight=QFont.Bold, hpad=40)
+        self.btn_to_bills = GlassButton("Add to bills", kind="primary", height=44, px=15,
+                                        weight=QFont.DemiBold, hpad=20)
         self.btn_to_bills.setToolTip("Save these invoices as bills to pay, with their due dates")
         self.btn_to_bills.clicked.connect(self.add_to_bills)
-        row.addLayout(left)
-        row.addStretch()
+        row.addLayout(left, 1)
         row.addWidget(self.bill_cat)
         row.addWidget(self.btn_to_bills)
         row.addWidget(self.btn_export)
@@ -1517,6 +1620,8 @@ class App(QWidget):
 
     def _ai_saved(self):
         self.ai = self.ai_panel.settings
+        if self.ledger:
+            self.overview_page.ai_changed()
         self._refresh_chip()
         self._apply_acrylic()
         self.toast.show_message("AI reader on · " + self.ai.short_model() if self.ai.enabled
@@ -1707,8 +1812,8 @@ class App(QWidget):
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        if hasattr(self, "title_lbl"):            # large title steps down on narrow windows
-            self.title_lbl.setFont(font(T_LARGE if self.width() >= 1200 else T_LARGE - 8, QFont.Bold))
+        if hasattr(self, "side"):
+            self.set_compact(self.width() < 1180)
         self.grip.move(self.width() - self.grip.width() - 8, self.height() - self.grip.height() - 8)
         if hasattr(self, "waves"):
             self.waves.setGeometry(self.rect())
@@ -1771,7 +1876,7 @@ class App(QWidget):
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         clip = QPainterPath()
-        clip.addRoundedRect(rect, 30, 30)
+        clip.addRoundedRect(rect, R_WIN, R_WIN)
         p.setClipPath(clip)
         if getattr(self, "_backdrop", None) is not None:
             p.setCompositionMode(QPainter.CompositionMode_Source)
@@ -1785,15 +1890,15 @@ class App(QWidget):
         for r in self._floating_cards():
             if not r.intersects(QRectF(e.rect())):
                 continue
-            for i in range(8, 0, -1):
-                p.setBrush(QColor(0, 0, 0, 7))
-                p.drawRoundedRect(r.adjusted(-i * 1.6, -i * 1.0 + 8, i * 1.6, i * 2.2 + 8),
+            for i in range(6, 0, -1):
+                p.setBrush(QColor(0, 0, 0, 6))
+                p.drawRoundedRect(r.adjusted(-i * 1.4, -i * 1.0 + 6, i * 1.4, i * 1.8 + 6),
                                   R_CARD + i * 1.5, R_CARD + i * 1.5)
 
         p.setClipping(False)
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(rgba(CREAM, 22), 1))
-        p.drawRoundedRect(rect, 30, 30)
+        p.drawRoundedRect(rect, R_WIN, R_WIN)
 
     # ---------- drag & drop of PDFs ----------
     @staticmethod

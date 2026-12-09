@@ -70,10 +70,13 @@ def px(v):
 
 
 # ---- shape --------------------------------------------------------
-R_CARD = 28
-FIELD_H = 52
-R_FIELD = FIELD_H // 2    # a pill
-BTN_H = 50
+# 1.7: soft rectangles instead of pills. One small radius family keeps it calm and modern.
+R_WIN = 22        # window corners
+R_CARD = 18       # cards, panels, sheets
+R_BTN = 10        # buttons, fields, segmented controls
+R_FIELD = R_BTN
+FIELD_H = 46
+BTN_H = 44
 
 FONT_FAMILIES = ["SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Inter",
                  "Helvetica Neue", "Arial"]
@@ -121,7 +124,7 @@ CHEVRON = paths.asset("chevron.png").replace(os.sep, "/")
 STYLE = f"""
 QToolTip {{
     background: {SURFACE_HI.name()}; color: {CREAM.name()};
-    border: 1px solid {LINE.name()}; border-radius: 10px; padding: 6px 10px;
+    border: 1px solid {LINE.name()}; border-radius: 8px; padding: 6px 10px;
 }}
 QLabel {{ background: transparent; }}
 
@@ -130,7 +133,7 @@ QLineEdit, QComboBox {{
     color: {CREAM.name()};
     border: 1px solid {css(CREAM, 0.14)};
     border-radius: {R_FIELD}px;
-    padding: 0 20px;
+    padding: 0 14px;
     min-height: {FIELD_H - 2}px;
     font-size: {px(T_BODY)}px;
     selection-background-color: {SAGE.name()};
@@ -140,27 +143,27 @@ QLineEdit:hover, QComboBox:hover {{ background: {css(CREAM, 0.10)}; }}
 QLineEdit:focus, QComboBox:focus {{
     background: {css(CREAM, 0.10)};
     border: 2px solid {css(SAGE, 0.85)};
-    padding: 0 19px;
+    padding: 0 13px;
 }}
 QLineEdit#amount {{
-    font-size: {px(30)}px; font-weight: 700; border-radius: 36px; padding: 0 24px; min-height: 70px;
+    font-size: {px(30)}px; font-weight: 700; border-radius: 12px; padding: 0 16px; min-height: 64px;
 }}
-QLineEdit#amount:focus {{ padding: 0 23px; min-height: 68px; }}
+QLineEdit#amount:focus {{ padding: 0 15px; min-height: 62px; }}
 QComboBox::drop-down {{ border: none; width: 40px; }}
 QComboBox::down-arrow {{ image: url({CHEVRON}); width: 14px; height: 14px; }}
 QComboBox QAbstractItemView {{
     background: {SURFACE_HI.name()}; color: {CREAM.name()};
-    border: 1px solid {LINE.name()}; border-radius: 16px;
+    border: 1px solid {LINE.name()}; border-radius: 12px;
     padding: 6px; outline: 0;
     selection-background-color: {css(CREAM, 0.16)}; selection-color: {CREAM_HI.name()};
 }}
 
 QMenu {{
     background: {SURFACE_HI.name()}; color: {CREAM.name()};
-    border: 1px solid {LINE.name()}; border-radius: 16px; padding: 8px;
+    border: 1px solid {LINE.name()}; border-radius: 12px; padding: 6px;
     font-size: {px(T_BODY)}px;
 }}
-QMenu::item {{ padding: 9px 26px 9px 18px; border-radius: 10px; }}
+QMenu::item {{ padding: 8px 24px 8px 14px; border-radius: 8px; }}
 QMenu::item:selected {{ background: {css(CREAM, 0.12)}; color: {CREAM_HI.name()}; }}
 QMenu::item:disabled {{ color: {MUTED.name()}; }}
 QMenu::separator {{ height: 1px; background: {LINE.name()}; margin: 6px 10px; }}
