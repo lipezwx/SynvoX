@@ -1,5 +1,56 @@
 # Changelog
 
+## 2.0.0 (2026-12-11) · Synvox is now Scontrino
+
+**New name, new face.** *Scontrino* (Italian for a till receipt) replaces Synvox. The logo is a
+perforated *marca da bollo* carrying a Bodoni S crossed by the lira's two strokes, with a small tricolore
+rule. Palette: Nero, Panna and Oro (brass), with Salvia kept for money in and Rosso for problems; much less
+green than 1.x. Bodoni Moda for titles, Great Vibes (a fine hand) for greetings and headings.
+
+**Bilingual.** Português (Brasil) and English for the whole app, the daily summary and the exported report.
+The first start opens on *Benvenuto* and asks for the language; change it later from the welcome screen or
+Settings. Stored categories stay language-neutral, so a book opens in either language.
+
+**A reader you can trust**
+- The AI now answers in a JSON schema (structured outputs where the server supports them, then JSON mode,
+  then plain), with a confidence and the printed evidence for the key fields.
+- New `docintel` module: decodes barcodes and QR codes on the page (boleto ITF, DANFE CODE-128, NFC-e and
+  PIX QR) with zxing-cpp, and validates typed lines, access keys, PIX (CRC16) and CNPJ/CPF by their check
+  digits. Proven values overrule the reading. Handles the boleto due-date factor reset of 22/02/2025 and
+  convênio slips.
+- Arithmetic checks: installments vs total, item totals vs invoice total, due vs issue date.
+- A short **second look** re-reads only the fields still in doubt.
+- Works without the AI too: the same anchors correct the rules + OCR reading.
+- Much more of each document is read: issuer and buyer, nature of operation, totals, taxes (ICMS, IPI,
+  PIS, COFINS, ISS, **IBS, CBS**, Imposto Seletivo, IRRF, INSS, CSLL, approximate taxes), withholdings,
+  installments, payment (method, bank, typed line, PIX), main items and a suggested category.
+- **Details** sheet per document (double-click the file name), with one-click copy of the typed line, PIX and
+  access key.
+- **Installments become bills**: a duplicata with three parcelas adds three bills with their own due dates.
+- Free model lists updated for December 2026: Nemotron 3.5 Super VL (NVIDIA, OpenRouter `:free`), Gemma 4,
+  GLM-OCR on Ollama. Retired `qwen2.5-vl…:free` ids are migrated.
+- Research notes: [docs/AI-OCR-RESEARCH.md](docs/AI-OCR-RESEARCH.md).
+
+**Simpler screens**
+- One **Settings** sheet (⚙, `Ctrl+,`) for the reader, local OCR, language, motion and the acrylic window.
+  The separate OCR switch on the Scan tab is gone; the *Reader* chip opens Settings.
+- The space name is the space switcher (and the logo goes home): no more *Switch space* button or version
+  label in the top bar.
+- No toasts for "AI is reading" / "running OCR": the drop zone says it, with the file name. No overdue toast
+  on opening a space: the Overview headline already says it.
+- Scan shows *Details* / *Remove* / *Clear all* only when they apply. Red = missing, amber = unsure.
+
+**Motion everywhere** (all of it off with **Settings → Reduce motion**): stamp-in logo, self-writing title
+with a brass nib, cards that rise with overshoot and tilt toward the cursor, golden bokeh on the welcome
+screen, gliding tab pills, pages whose cards rise in sequence, count-up money, a receipt printing while a file
+is read, marching-ants border while dragging, PAGATO / REGISTRATO rubber stamps, sliding toasts, a sheen
+sweep on primary buttons, springy switches, a brass flash on new rows.
+
+**Upgrading from Synvox:** books, settings, learned categories and logs are copied once from the old
+`Synvox/InvoiceExtractor` data folder. The Windows installer replaces the Synvox install (same AppId) and
+removes its shortcuts; the `.deb` replaces the `synvox-invoice-extractor` package. Environment variables are
+now `SCONTRINO_*` (`SYNVOX_AI_KEY` still works).
+
 ## 1.6.0 (2026-12-07)
 
 - **Installers for Windows, macOS and Linux.** Each release now ships a Windows setup `.exe`, a macOS `.dmg`

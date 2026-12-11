@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Scontrino
+GenericName=Invoices and personal finance
+Comment=Scan invoices, track bills and income, see your balance
+Exec=scontrino %F
+Icon=scontrino
+Terminal=false
+Categories=Office;Finance;
+MimeType=application/pdf;
+Keywords=invoice;nf;boleto;finance;bills;
+StartupWMClass=Scontrino

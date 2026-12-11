@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from synvox_invoice import finance  # noqa: E402
+from scontrino import finance  # noqa: E402
 
 TODAY = date(2026, 12, 10)
 
@@ -76,7 +76,7 @@ def qapp():
 def window(qapp, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    from synvox_invoice.app import App
+    from scontrino.app import App
     w = App()
     yield w
     if w.ledger:
@@ -85,7 +85,7 @@ def window(qapp, tmp_path, monkeypatch):
 
 
 def test_personal_bill_and_income_by_hand(window):
-    from synvox_invoice import finance_ui as fui
+    from scontrino import finance_ui as fui
     window.open_mode("personal")
     assert window.btn_new.isVisible() or window.tabs.index() == fui.T_OVERVIEW
     window.new_entry(fui.BILL)
@@ -107,7 +107,7 @@ def test_personal_bill_and_income_by_hand(window):
 
 
 def test_personal_already_paid_bill(window):
-    from synvox_invoice import finance_ui as fui
+    from scontrino import finance_ui as fui
     window.open_mode("personal")
     window.new_entry(fui.BILL)
     e = window.entry
@@ -119,7 +119,7 @@ def test_personal_already_paid_bill(window):
 
 
 def test_sheet_refuses_incomplete_entries(window):
-    from synvox_invoice import finance_ui as fui
+    from scontrino import finance_ui as fui
     window.open_mode("personal")
     window.new_entry(fui.BILL)
     window.entry.f_name.setText("No amount")
@@ -128,7 +128,7 @@ def test_sheet_refuses_incomplete_entries(window):
 
 
 def test_company_income_needs_a_document(window):
-    from synvox_invoice import finance_ui as fui
+    from scontrino import finance_ui as fui
     window.open_mode("company")
     window.new_entry(fui.BILL)                  # company: the sheet forces Income
     e = window.entry
@@ -144,7 +144,7 @@ def test_company_income_needs_a_document(window):
 
 
 def test_header_action_follows_space_and_tab(window):
-    from synvox_invoice import finance_ui as fui
+    from scontrino import finance_ui as fui
     window.open_mode("company")
     window.tabs.set_index(fui.T_OVERVIEW)
     assert window.btn_new.isHidden()
