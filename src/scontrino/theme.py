@@ -7,7 +7,7 @@ Palette (2.0, "a café in Parma at night"):
     Oro      #CDB07A  brass: the brand accent. Handwriting, swashes, focus, the AI.
     Salvia   #8DB39A  sage: money in, "on" states. Used sparingly (it was the whole app in 1.x).
     Rosso    #D9694E  terracotta: overdue and missing data only.
-Salvia, Panna and Rosso together are a quiet tricolore; the logo carries it as a tiny rule.
+Oro is also the logo's brass coin: the accent and the mark are the same metal.
 
 The neutral steps (panel, line, muted...) are plain mixes of Nero and Panna, so a new surface can
 never drift off-brand. The ambient glow is espresso and brass with only a hint of olive.

@@ -2,9 +2,9 @@
 
 ## 2.0.0 (2026-12-11) · Synvox is now Scontrino
 
-**New name, new face.** *Scontrino* (Italian for a till receipt) replaces Synvox. The logo is a
-perforated *marca da bollo* carrying a Bodoni S crossed by the lira's two strokes, with a small tricolore
-rule. Palette: Nero, Panna and Oro (brass), with Salvia kept for money in and Rosso for problems; much less
+**New name, new face.** *Scontrino* (Italian for a till receipt) replaces Synvox. The logo is a brass
+coin, seen a little from above so its milled edge shows, with an embossed cifrão: the S of R$ with its
+two strokes. Money first, with the Italian only in the name. Palette: Nero, Panna and Oro (brass), with Salvia kept for money in and Rosso for problems; much less
 green than 1.x. Bodoni Moda for titles, Great Vibes (a fine hand) for greetings and headings.
 
 **Bilingual.** Português (Brasil) and English for the whole app, the daily summary and the exported report.
@@ -40,7 +40,7 @@ Settings. Stored categories stay language-neutral, so a book opens in either lan
   on opening a space: the Overview headline already says it.
 - Scan shows *Details* / *Remove* / *Clear all* only when they apply. Red = missing, amber = unsure.
 
-**Motion everywhere** (all of it off with **Settings → Reduce motion**): stamp-in logo, self-writing title
+**Motion everywhere** (all of it off with **Settings → Reduce motion**): a logo coin that spins in and flips on hover, self-writing title
 with a brass nib, cards that rise with overshoot and tilt toward the cursor, golden bokeh on the welcome
 screen, gliding tab pills, pages whose cards rise in sequence, count-up money, a receipt printing while a file
 is read, marching-ants border while dragging, PAGATO / REGISTRATO rubber stamps, sliding toasts, a sheen

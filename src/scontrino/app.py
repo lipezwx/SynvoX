@@ -26,7 +26,7 @@ TIPOS = ["NF", "CTE", "Serviço", "Fatura"]
 
 
 # =====================
-# THE MARK (vector, drawn at any size): a perforated revenue stamp carrying a Bodoni S
+# THE MARK (vector, drawn at any size): a brass coin with an embossed cifrão (the S of R$)
 # =====================
 _S_PATH = None
 
@@ -64,93 +64,101 @@ def s_glyph():
     return _S_PATH
 
 
-def stamp_path(rect, holes=True):
-    """A postage-stamp outline: the rectangle minus half-circles along every edge."""
-    path = QPainterPath()
-    path.addRect(rect)
-    if not holes:
-        return path
-    w, h = rect.width(), rect.height()
-    r = max(1.3, w * 0.05)
-    nx = max(3, round(w / (r * 3.4)))
-    ny = max(3, round(h / (r * 3.4)))
-    cut = QPainterPath()
-    for i in range(nx + 1):
-        x = rect.left() + w * i / nx
-        cut.addEllipse(QPointF(x, rect.top()), r, r)
-        cut.addEllipse(QPointF(x, rect.bottom()), r, r)
-    for j in range(1, ny):
-        y = rect.top() + h * j / ny
-        cut.addEllipse(QPointF(rect.left(), y), r, r)
-        cut.addEllipse(QPointF(rect.right(), y), r, r)
-    return path.subtracted(cut)
+BRASS_HI, BRASS_LO = QColor("#F1DCA6"), QColor("#8C6E3C")
+BRASS_EDGE, BRASS_DEEP = QColor("#6B5229"), QColor("#4A3719")
 
 
-def paint_mark(p, rect, paper=CREAM, ink=INK, detail=None):
-    """Draw the stamp + S inside rect (portrait, about 0.8 : 0.94)."""
-    detail = rect.height() >= 46 if detail is None else detail
+def _cifrao(p, c, gh, color, bars):
+    bw, over = gh * 0.058, gh * 0.13
+    p.setBrush(color)
+    for x in ((c.x() - gh * 0.085, c.x() + gh * 0.085) if bars == 2 else (c.x(),)):
+        p.drawRect(QRectF(x - bw / 2, c.y() - gh / 2 - over, bw, gh + 2 * over))
+    p.save()
+    p.translate(c)
+    p.scale(gh / 1000, gh / 1000)
+    p.drawPath(s_glyph())
+    p.restore()
+
+
+def paint_coin(p, c, r, turn=0.0, detail=None):
+    """The brass coin of the logo, centred on c. turn (radians) spins it about its vertical axis:
+    the face narrows to an ellipse and the milled edge shows, as when a coin is flipped."""
+    detail = r >= 22 if detail is None else detail
+    sx = math.cos(turn)
+    w = max(0.06, abs(sx))
+    side = math.sin(turn)
+    th = r * 0.12
     p.save()
     p.setRenderHint(QPainter.Antialiasing)
     p.setPen(Qt.NoPen)
-    p.setBrush(paper)
-    p.drawPath(stamp_path(rect))
-    if detail:
-        m = rect.width() * 0.09
-        p.setPen(QPen(ink, max(1.0, rect.width() * 0.014)))
-        p.setBrush(Qt.NoBrush)
-        p.drawRect(rect.adjusted(m, m, -m, -m))
-    c = rect.center()
-    gh = rect.height() * (0.52 if detail else 0.60)
-    p.translate(c.x(), c.y() - (rect.height() * 0.03 if detail else 0))
-    p.scale(gh / 1000, gh / 1000)
+    # the edge: shifted down (seen from a little above) and sideways while spinning
+    edge_c = QPointF(c.x() + side * r * 0.16, c.y() + th)
+    g = QLinearGradient(edge_c.x() - r, 0, edge_c.x() + r, 0)
+    g.setColorAt(0, BRASS_DEEP)
+    g.setColorAt(0.4, BRASS_EDGE)
+    g.setColorAt(0.75, BRASS_LO)
+    g.setColorAt(1, BRASS_DEEP)
+    p.setBrush(g)
+    p.drawEllipse(edge_c, r * w + abs(side) * r * 0.06, r)
+    # face
+    fg = QRadialGradient(QPointF(c.x() - r * 0.35 * w, c.y() - r * 0.45), r * 1.2)
+    fg.setColorAt(0, BRASS_HI)
+    fg.setColorAt(0.45, ORO)
+    fg.setColorAt(1, BRASS_LO)
+    p.setBrush(fg)
+    p.drawEllipse(c, r * w, r)
+    # raised rim
+    ring = r * (0.84 if detail else 0.80)
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(rgba(BRASS_HI, 200), max(1.0, r * 0.035)))
+    p.drawEllipse(QPointF(c.x(), c.y() + r * 0.015), ring * w, ring)
+    p.setPen(QPen(rgba(BRASS_EDGE, 220), max(1.0, r * 0.035)))
+    p.drawEllipse(c, ring * w, ring)
+    # embossed cifrão (squeezed with the face while the coin turns)
     p.setPen(Qt.NoPen)
-    p.setBrush(ink)
-    p.drawPath(s_glyph())
+    p.translate(c)
+    p.scale(w, 1)
+    p.translate(-c)
+    gh = r * (0.92 if detail else 1.06)
+    bars = 2 if detail else 1
+    _cifrao(p, QPointF(c.x(), c.y() + r * 0.025), gh, rgba(BRASS_HI, 220), bars)
+    _cifrao(p, c, gh, BRASS_DEEP, bars)
     p.restore()
-    if detail:                                   # the lira strokes and the tricolore rule
-        p.save()
-        p.setPen(Qt.NoPen)
-        bw, th = rect.width() * 0.46, max(1.0, rect.height() * 0.012)
-        gy = c.y() - rect.height() * 0.03 + gh * 0.04
-        for dy in (-gh * 0.075, gh * 0.075):
-            p.setBrush(paper)
-            p.drawRect(QRectF(c.x() - bw / 2 + th, gy + dy - th * 1.25, bw - 2 * th, th * 2.5))
-            p.setBrush(ink)
-            p.drawRect(QRectF(c.x() - bw / 2, gy + dy - th / 2, bw, th))
-        tw, ty, thh = rect.width() * 0.24, c.y() + rect.height() * 0.33, max(1.5, rect.height() * 0.022)
-        seg = tw / 3
-        p.setBrush(SAGE)
-        p.drawRect(QRectF(c.x() - tw / 2, ty, seg, thh))
-        p.setBrush(DANGER)
-        p.drawRect(QRectF(c.x() + tw / 2 - seg, ty, seg, thh))
-        p.setPen(QPen(ink, max(0.6, thh * 0.22)))
-        p.setBrush(Qt.NoBrush)
-        p.drawRect(QRectF(c.x() - tw / 2 + seg, ty, seg, thh))
-        p.restore()
+
+
+def paint_mark(p, rect, paper=None, ink=None, detail=None):
+    """The coin fitted into rect (kept for callers of the 2.0 stamp mark)."""
+    r = min(rect.width(), rect.height()) / 2 * 0.92
+    paint_coin(p, QPointF(rect.center().x(), rect.center().y() - r * 0.06), r, 0.0, detail)
 
 
 class LogoMark(QAbstractButton):
-    """Stamp + 'Scontrino' in Bodoni. It stamps itself in when the window opens, lifts a little
-    on hover, and takes you home (the welcome screen) on click."""
+    """Coin + 'Scontrino' in Bodoni. The coin spins in when the window opens, flips once when the
+    pointer comes over it, and the whole thing takes you home (the welcome screen) on click."""
 
     def __init__(self, height=40):
         super().__init__()
         self._h = height
         self._word_font = serif_font(height * 0.66 / 1.12)
         text_w = QFontMetrics(self._word_font).horizontalAdvance("Scontrino")
-        self.setFixedSize(int(height * 0.86 + 14 + text_w + 8), height + 6)
+        self.setFixedSize(int(height + 14 + text_w + 8), height + 6)
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.NoFocus)
         self._in = 1.0
+        self._turn = 0.0
         self._hover = 0.0
         self._a_in = QVariantAnimation(self)
-        self._a_in.setEasingCurve(QEasingCurve.OutBack)
+        self._a_in.setEasingCurve(QEasingCurve.OutCubic)
         self._a_in.valueChanged.connect(lambda v: (setattr(self, "_in", float(v)), self.update()))
+        self._a_flip = QVariantAnimation(self)
+        self._a_flip.setEasingCurve(QEasingCurve.OutCubic)
+        self._a_flip.valueChanged.connect(lambda v: (setattr(self, "_turn", float(v)), self.update()))
         self._a_hover = QVariantAnimation(self)
-        self._a_hover.setEasingCurve(QEasingCurve.OutBack)
+        self._a_hover.setEasingCurve(QEasingCurve.OutCubic)
         self._a_hover.valueChanged.connect(lambda v: (setattr(self, "_hover", float(v)), self.update()))
 
     def stamp_in(self, delay=120):
+        """Entrance: the coin drops in spinning (two turns) and lands face up."""
         if not ms(1):
             return
         self._in = 0.0
@@ -158,18 +166,27 @@ class LogoMark(QAbstractButton):
         self._a_in.stop()
         self._a_in.setStartValue(0.0)
         self._a_in.setEndValue(1.0)
-        self._a_in.setDuration(720)
+        self._a_in.setDuration(1100)
         QTimer.singleShot(delay, self._a_in.start)
+
+    def _flip(self):
+        if not ms(1) or self._a_flip.state() == QVariantAnimation.Running:
+            return
+        self._a_flip.setStartValue(0.0)
+        self._a_flip.setEndValue(2 * math.pi)
+        self._a_flip.setDuration(700)
+        self._a_flip.start()
 
     def _hover_to(self, v):
         self._a_hover.stop()
         self._a_hover.setStartValue(self._hover)
         self._a_hover.setEndValue(float(v))
-        self._a_hover.setDuration(ms(380))
+        self._a_hover.setDuration(ms(300))
         self._a_hover.start()
 
     def enterEvent(self, e):
         self._hover_to(1)
+        self._flip()
         super().enterEvent(e)
 
     def leaveEvent(self, e):
@@ -181,31 +198,27 @@ class LogoMark(QAbstractButton):
         p.setRenderHint(QPainter.Antialiasing)
         h = self._h
         k = self._in
-        mw, mh = h * 0.80, h * 0.94
-        mark = QRectF(3, (self.height() - mh) / 2, mw, mh)
-        c = mark.center()
+        r = h * 0.44
+        c = QPointF(3 + r, self.height() / 2 - r * 0.06)
+        drop = (1 - min(1.0, k)) * h * 0.9                # falls from above while spinning
+        turn = self._turn + (1 - k) * 4 * math.pi
         p.save()
-        p.translate(c)
-        s = 1.0 + (1 - min(1.0, k)) * 0.9            # falls from above, then settles
-        p.rotate(-9 * (1 - min(1.0, k)) - 6 * self._hover)
-        p.scale(s, s)
-        p.translate(-c)
-        p.setOpacity(max(0.0, min(1.0, k * 1.4)))
-        if self._hover > 0.01:                       # a soft brass halo under the lifted stamp
-            g = QRadialGradient(c, mw)
-            g.setColorAt(0, rgba(ORO, 55 * self._hover))
+        p.setOpacity(max(0.0, min(1.0, k * 1.6)))
+        if self._hover > 0.01:                            # a warm glint under the coin
+            g = QRadialGradient(c, r * 2)
+            g.setColorAt(0, rgba(ORO, 60 * self._hover))
             g.setColorAt(1, rgba(ORO, 0))
             p.setPen(Qt.NoPen)
             p.setBrush(g)
-            p.drawEllipse(c, mw, mw)
-        paint_mark(p, mark, detail=False)
+            p.drawEllipse(c, r * 2, r * 2)
+        paint_coin(p, QPointF(c.x(), c.y() - drop), r, turn, detail=False)
         p.restore()
-        # the wordmark slides in after the stamp lands
+        # the wordmark slides in after the coin lands
         t = max(0.0, min(1.0, (k - 0.55) / 0.45)) if self._a_in.state() else 1.0
         p.setOpacity(t)
         p.setPen(mix(CREAM, ORO_HI, self._hover * 0.6))
         p.setFont(self._word_font)
-        x = mark.right() + 14 - (1 - t) * 10
+        x = c.x() + r + 14 - (1 - t) * 10
         p.drawText(QRectF(x, 0, self.width() - x, self.height()), Qt.AlignLeft | Qt.AlignVCenter,
                    "Scontrino")
 

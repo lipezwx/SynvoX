@@ -3,13 +3,11 @@
     pip install cairocffi fonttools pillow
     python scripts/make_assets.py
 
-The mark is a *marca da bollo*, the perforated Italian revenue stamp that every receipt and
-invoice used to carry: taxes, paperwork and a small piece of Italy in one shape. On it sits a
-Bodoni "S" (Bodoni is the typeface of Parma) crossed by the two strokes of the old lira sign,
-so the letter reads as money too. A short tricolore rule sits under it, quietly.
+The mark is a brass coin seen slightly from above, so its milled edge and thickness show. On its
+face, embossed, a serif S crossed by two short strokes: the cifrão of R$, the Brazilian money sign.
+Money first; the name keeps the receipt.
 
-Palette (see src/scontrino/theme.py): Nero #0E0D0C, Panna #EFEAE0, Oro #CDB07A,
-Salvia #8DB39A, Rosso #D9694E.
+Palette (see src/scontrino/theme.py): Nero #0E0D0C, Panna #EFEAE0, Oro #CDB07A.
 """
 import math
 import os
@@ -25,6 +23,22 @@ INSTALLER = os.path.join(ROOT, "installer", "art")
 DOCS = os.path.join(ROOT, "docs")
 SERIF = os.path.join(OUT, "BodoniModa-SemiBold.ttf")
 SCRIPT = os.path.join(OUT, "GreatVibes-Regular.ttf")
+# The coin's S wants a heavy, low-contrast serif (Bodoni's hairlines vanish when embossed).
+# Point this at the variable Bodoni Moda from Google Fonts; the black, small-optical-size instance
+# is cut from it here. Without it the bundled SemiBold is used.
+VARIABLE_SERIF = os.environ.get("SCONTRINO_VARIABLE_SERIF", "/tmp/fonts/BodoniModa.ttf")
+
+
+def coin_serif():
+    if os.path.exists(VARIABLE_SERIF):
+        import io
+        from fontTools.varLib import instancer
+        f = instancer.instantiateVariableFont(TTFont(VARIABLE_SERIF), {"wght": 900, "opsz": 11})
+        buf = io.BytesIO()
+        f.save(buf)
+        buf.seek(0)
+        return Glyphs(buf)
+    return Glyphs(SERIF)
 
 
 def hexrgb(h):
@@ -34,7 +48,6 @@ def hexrgb(h):
 
 NERO, NERO_HI, ESPRESSO = hexrgb("#0E0D0C"), hexrgb("#1B1815"), hexrgb("#2B231B")
 PANNA, ORO = hexrgb("#EFEAE0"), hexrgb("#CDB07A")
-SALVIA, ROSSO = hexrgb("#8DB39A"), hexrgb("#D9694E")
 
 
 # ---------------------------------------------------------------- glyph outlines
@@ -121,61 +134,8 @@ def svg_path(ops, x, y, s):
 
 
 # ---------------------------------------------------------------- the mark
-def stamp_geometry(cx, cy, w, h):
-    """Rectangle plus the centres of the perforation holes along its edges."""
-    r = w * 0.030                            # hole radius
-    holes = []
-    nx = max(4, round(w / (r * 3.6)))
-    ny = max(4, round(h / (r * 3.6)))
-    left, top = cx - w / 2, cy - h / 2
-    for i in range(nx + 1):
-        x = left + w * i / nx
-        holes += [(x, top), (x, top + h)]
-    for j in range(1, ny):
-        y = top + h * j / ny
-        holes += [(left, y), (left + w, y)]
-    return (left, top, w, h), holes, r
-
-
-def draw_stamp(ctx, cx, cy, w, h, paper=PANNA, ink=NERO, detail=True, shadow=True):
-    (left, top, sw, sh), holes, r = stamp_geometry(cx, cy, w, h)
-
-    def stamp_path():
-        ctx.new_path()
-        ctx.rectangle(left, top, sw, sh)
-        for (hx, hy) in holes:               # even-odd: every hole is cut out of the paper
-            ctx.new_sub_path()
-            ctx.arc(hx, hy, r, 0, 2 * math.pi)
-        ctx.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
-
-    if shadow:                               # soft lift under the paper
-        for i in range(10, 0, -1):
-            ctx.save()
-            ctx.translate(0, w * 0.018)
-            stamp_path()
-            ctx.set_source_rgba(0, 0, 0, 0.035)
-            ctx.set_line_width(i * w * 0.012)
-            ctx.stroke_preserve()
-            ctx.fill()
-            ctx.restore()
-    stamp_path()
-    g = cairo.LinearGradient(0, top, 0, top + sh)
-    g.add_color_stop_rgb(0, *[min(1, c * 1.03) for c in paper])
-    g.add_color_stop_rgb(1, *[c * 0.93 for c in paper])
-    ctx.set_source(g)
-    ctx.fill()
-    if not detail:
-        return
-    # engraved double frame
-    m = w * 0.085
-    ctx.set_source_rgb(*ink)
-    ctx.set_line_width(max(1.0, w * 0.012))
-    ctx.rectangle(left + m, top + m, sw - 2 * m, sh - 2 * m)
-    ctx.stroke()
-    m2 = m + w * 0.03
-    ctx.set_line_width(max(0.6, w * 0.0045))
-    ctx.rectangle(left + m2, top + m2, sw - 2 * m2, sh - 2 * m2)
-    ctx.stroke()
+BRASS_HI, BRASS_LO = hexrgb("#F1DCA6"), hexrgb("#8C6E3C")
+BRASS_EDGE, BRASS_DEEP = hexrgb("#6B5229"), hexrgb("#4A3719")
 
 
 def draw_glyph(ctx, glyphs, ch, cx, cy, height, color):
@@ -188,36 +148,108 @@ def draw_glyph(ctx, glyphs, ch, cx, cy, height, color):
     ctx.new_path()
     replay(ctx, ops, x, y, s)
     ctx.set_fill_rule(cairo.FILL_RULE_WINDING)
-    ctx.set_source_rgb(*color)
+    ctx.set_source_rgb(*color) if len(color) == 3 else ctx.set_source_rgba(*color)
     ctx.fill()
-    return x, y, s, (x0, y0, x1, y1)
 
 
-def draw_strikes(ctx, cx, cy, w, gap, thick, color, bg):
-    """The two strokes of the lira sign (₤): a knock-out halo, then the bar."""
-    for dy in (-gap / 2, gap / 2):
-        ctx.set_source_rgb(*bg)
-        ctx.rectangle(cx - w / 2 + thick, cy + dy - thick / 2 - thick * 0.75, w - 2 * thick, thick * 2.5)
-        ctx.fill()
-    for dy in (-gap / 2, gap / 2):
-        ctx.set_source_rgb(*color)
-        ctx.rectangle(cx - w / 2, cy + dy - thick / 2, w, thick)
-        ctx.fill()
-
-
-def draw_tricolore(ctx, cx, y, w, h, ink):
-    seg = w / 3
-    x = cx - w / 2
-    ctx.set_source_rgb(*SALVIA)
-    ctx.rectangle(x, y, seg, h)
+def cifrao(ctx, glyphs, cx, cy, gh, color, bars=2):
+    """Serif S with the cifrão strokes (one stroke at tiny sizes, where two would blur)."""
+    bw = gh * 0.058
+    over = gh * 0.13
+    xs = (cx - gh * 0.085, cx + gh * 0.085) if bars == 2 else (cx,)
+    for x in xs:
+        ctx.rectangle(x - bw / 2, cy - gh / 2 - over, bw, gh + 2 * over)
+    ctx.set_source_rgb(*color) if len(color) == 3 else ctx.set_source_rgba(*color)
     ctx.fill()
-    ctx.set_source_rgb(*ink)                 # the white third is the paper itself, outlined
-    ctx.set_line_width(max(0.6, h * 0.22))
-    ctx.rectangle(x + seg + h * 0.11, y + h * 0.11, seg - h * 0.22, h - h * 0.22)
+    draw_glyph(ctx, glyphs, "S", cx, cy, gh, color)
+
+
+def draw_coin(ctx, glyphs, cx, cy, r, detail=True, shadow=True):
+    """One brass coin: thickness, milled edge, raised rim, embossed cifrão, a glint of light."""
+    th = r * (0.13 if detail else 0.10)          # visible thickness (the coin is seen a little from above)
+    if shadow:
+        for i in range(12, 0, -1):
+            ctx.arc(cx, cy + th + r * 0.10, r * (0.92 + i * 0.012), 0, 2 * math.pi)
+            ctx.set_source_rgba(0, 0, 0, 0.028)
+            ctx.fill()
+    # edge: a darker cylinder under the face, with milling lines
+    ctx.save()
+    ctx.translate(cx, cy + th)
+    ctx.arc(0, 0, r, 0, 2 * math.pi)
+    g = cairo.LinearGradient(-r, 0, r, 0)
+    g.add_color_stop_rgb(0, *BRASS_DEEP)
+    g.add_color_stop_rgb(0.35, *BRASS_EDGE)
+    g.add_color_stop_rgb(0.7, *BRASS_LO)
+    g.add_color_stop_rgb(1, *BRASS_DEEP)
+    ctx.set_source(g)
+    ctx.fill()
+    ctx.restore()
+    ctx.rectangle(cx - r, cy, 2 * r, th)
+    ctx.set_source(g if False else _edge_grad(cx, r))
+    ctx.fill()
+    if detail:
+        n = 46
+        ctx.set_line_width(max(0.6, r * 0.012))
+        for i in range(n + 1):
+            x = cx - r + 2 * r * (1 - math.cos(math.pi * i / n)) / 2
+            yb = cy + math.sqrt(max(0.0, r * r - (x - cx) ** 2))
+            ctx.move_to(x, yb - (yb - cy) * 0.02)
+            ctx.line_to(x, yb + th)
+        ctx.set_source_rgba(*BRASS_DEEP, 0.55)
+        ctx.stroke()
+    # face
+    ctx.arc(cx, cy, r, 0, 2 * math.pi)
+    g = cairo.RadialGradient(cx - r * 0.35, cy - r * 0.45, r * 0.05, cx, cy, r * 1.1)
+    g.add_color_stop_rgb(0, *BRASS_HI)
+    g.add_color_stop_rgb(0.45, *ORO)
+    g.add_color_stop_rgb(1, *BRASS_LO)
+    ctx.set_source(g)
+    ctx.fill()
+    # milled rim on the face, then the raised inner ring
+    if detail:
+        n = 96
+        ctx.set_line_width(max(0.5, r * 0.010))
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            ctx.move_to(cx + math.cos(a) * r * 0.90, cy + math.sin(a) * r * 0.90)
+            ctx.line_to(cx + math.cos(a) * r * 0.985, cy + math.sin(a) * r * 0.985)
+        ctx.set_source_rgba(*BRASS_EDGE, 0.55)
+        ctx.stroke()
+    ring = r * (0.84 if detail else 0.80)
+    ctx.set_line_width(max(1.0, r * 0.035))
+    ctx.arc(cx, cy + r * 0.012, ring, 0, 2 * math.pi)
+    ctx.set_source_rgba(*BRASS_HI, 0.8)
     ctx.stroke()
-    ctx.set_source_rgb(*ROSSO)
-    ctx.rectangle(x + 2 * seg, y, seg, h)
-    ctx.fill()
+    ctx.arc(cx, cy, ring, 0, 2 * math.pi)
+    ctx.set_source_rgba(*BRASS_EDGE, 0.85)
+    ctx.stroke()
+    # embossed cifrão: a light copy a hair lower, the dark one on top
+    gh = r * (0.92 if detail else 1.08)
+    bars = 2 if detail else 1
+    cifrao(ctx, glyphs, cx, cy + r * 0.025, gh, (*BRASS_HI, 0.9), bars)
+    cifrao(ctx, glyphs, cx, cy, gh, BRASS_DEEP, bars)
+    # glint
+    if detail:
+        ctx.save()
+        ctx.arc(cx, cy, r * 0.98, 0, 2 * math.pi)
+        ctx.clip()
+        g = cairo.LinearGradient(cx - r, cy - r, cx + r * 0.2, cy + r * 0.2)
+        g.add_color_stop_rgba(0, 1, 1, 1, 0.0)
+        g.add_color_stop_rgba(0.42, 1, 1, 1, 0.0)
+        g.add_color_stop_rgba(0.5, 1, 1, 1, 0.22)
+        g.add_color_stop_rgba(0.58, 1, 1, 1, 0.0)
+        ctx.set_source(g)
+        ctx.paint()
+        ctx.restore()
+
+
+def _edge_grad(cx, r):
+    g = cairo.LinearGradient(cx - r, 0, cx + r, 0)
+    g.add_color_stop_rgb(0, *BRASS_DEEP)
+    g.add_color_stop_rgb(0.35, *BRASS_EDGE)
+    g.add_color_stop_rgb(0.7, *BRASS_LO)
+    g.add_color_stop_rgb(1, *BRASS_DEEP)
+    return g
 
 
 def draw_mark(ctx, glyphs, cx, cy, size, tile=True, small=False):
@@ -239,16 +271,10 @@ def draw_mark(ctx, glyphs, cx, cy, size, tile=True, small=False):
         ctx.set_source_rgba(*ORO, 0.22)
         ctx.set_line_width(size * 0.006)
         ctx.stroke()
-        sw, sh = size * 0.56, size * 0.66
+        rad = size * (0.34 if not small else 0.38)
     else:
-        sw, sh = size * 0.80, size * 0.94
-    draw_stamp(ctx, cx, cy, sw, sh, detail=not small, shadow=tile)
-    gh = sh * (0.52 if not small else 0.62)
-    gy = cy - sh * (0.03 if not small else 0.0)
-    draw_glyph(ctx, glyphs, "S", cx, gy, gh, NERO)
-    if not small:
-        draw_strikes(ctx, cx, gy + gh * 0.04, sw * 0.46, gh * 0.15, sh * 0.011, NERO, PANNA)
-        draw_tricolore(ctx, cx, cy + sh * 0.33, sw * 0.24, sh * 0.022, NERO)
+        rad = size * 0.44
+    draw_coin(ctx, glyphs, cx, cy - rad * 0.07, rad, detail=not small, shadow=tile and not small)
 
 
 # ---------------------------------------------------------------- renderers
@@ -278,7 +304,7 @@ def icon(size, glyphs):
 
 
 def logo(height, glyphs, serif, color=PANNA):
-    """Horizontal lockup: stamp + 'Scontrino' in Bodoni, on transparent."""
+    """Horizontal lockup: coin + 'Scontrino' in Bodoni, on transparent."""
     word = "Scontrino"
     cap = height * 0.50
     s = cap / serif.cap
@@ -316,48 +342,12 @@ def chevron(size=28):
     return to_pil(surface_png(size, size, draw))
 
 
-def svg_icon(glyphs):
-    """Same geometry as icon(512), written out as SVG."""
-    size, cx, cy = 512, 256, 256
-    sw, sh = size * 0.56, size * 0.66
-    (left, top, w, h), holes, r = stamp_geometry(cx, cy, sw, sh)
-    hole_d = "".join(f"M{hx + r:.1f} {hy:.1f}a{r:.1f} {r:.1f} 0 1 0 {-2 * r:.1f} 0a{r:.1f} {r:.1f} 0 1 0 {2 * r:.1f} 0Z"
-                     for hx, hy in holes)
-    gh = sh * 0.52
-    gy = cy - sh * 0.03
-    ops, _ = glyphs.record("S")
-    x0, y0, x1, y1 = glyphs.bounds("S")
-    s = gh / (y1 - y0)
-    glyph_d = svg_path(ops, cx - (x0 + x1) / 2 * s, gy + (y0 + y1) / 2 * s, s)
-    m, m2 = sw * 0.085, sw * 0.085 + sw * 0.03
-    bw, gap, th = sw * 0.46, gh * 0.15, sh * 0.011
-    bars = "".join(f'<rect x="{cx - bw / 2 + th:.1f}" y="{gy + gh * 0.04 + dy - th / 2 - th * 0.75:.1f}" width="{bw - 2 * th:.1f}" height="{th * 2.5:.1f}" fill="#EFEAE0"/>'
-                   for dy in (-gap / 2, gap / 2))
-    bars += "".join(f'<rect x="{cx - bw / 2:.1f}" y="{gy + gh * 0.04 + dy - th / 2:.1f}" width="{bw:.1f}" height="{th:.1f}" fill="#0E0D0C"/>'
-                    for dy in (-gap / 2, gap / 2))
-    tw, ty, tht = sw * 0.24, cy + sh * 0.33, sh * 0.022
-    seg = tw / 3
-    tx = cx - tw / 2
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <defs>
-    <radialGradient id="bg" cx="0.35" cy="0.05" r="0.95">
-      <stop offset="0" stop-color="#2B231B"/><stop offset="0.55" stop-color="#1B1815"/><stop offset="1" stop-color="#0E0D0C"/>
-    </radialGradient>
-    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#F6F1E6"/><stop offset="1" stop-color="#DED9D0"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="113" fill="url(#bg)"/>
-  <path fill-rule="evenodd" fill="url(#paper)" d="M{left:.1f} {top:.1f}h{w:.1f}v{h:.1f}h{-w:.1f}Z{hole_d}"/>
-  <rect x="{left + m:.1f}" y="{top + m:.1f}" width="{w - 2 * m:.1f}" height="{h - 2 * m:.1f}" fill="none" stroke="#0E0D0C" stroke-width="{sw * 0.012:.1f}"/>
-  <rect x="{left + m2:.1f}" y="{top + m2:.1f}" width="{w - 2 * m2:.1f}" height="{h - 2 * m2:.1f}" fill="none" stroke="#0E0D0C" stroke-width="{sw * 0.0045:.1f}"/>
-  <path fill="#0E0D0C" d="{glyph_d}"/>
-  {bars}
-  <rect x="{tx:.1f}" y="{ty:.1f}" width="{seg:.1f}" height="{tht:.1f}" fill="#8DB39A"/>
-  <rect x="{tx + seg + tht * 0.11:.1f}" y="{ty + tht * 0.11:.1f}" width="{seg - tht * 0.22:.1f}" height="{tht * 0.78:.1f}" fill="none" stroke="#0E0D0C" stroke-width="{tht * 0.22:.1f}"/>
-  <rect x="{tx + 2 * seg:.1f}" y="{ty:.1f}" width="{seg:.1f}" height="{tht:.1f}" fill="#D9694E"/>
-</svg>
-"""
+def svg_icon(glyphs, path):
+    """The 512 icon written by cairo's SVG backend: same drawing, real gradients, no raster."""
+    surf = cairo.SVGSurface(path, 512, 512)
+    ctx = cairo.Context(surf)
+    draw_mark(ctx, glyphs, 256, 256, 512, tile=True)
+    surf.finish()
 
 
 def mark_path_json(glyphs):
@@ -391,7 +381,6 @@ def wizard_large(scale, glyphs, serif):
             replay(ctx, serif.record(ch)[0], x, h * 0.40 + 64 * scale, s)
             ctx.fill()
             x += cw
-        draw_tricolore(ctx, w / 2, h * 0.40 + 78 * scale, 30 * scale, 2.2 * scale, PANNA)
     return to_pil(surface_png(w, h, draw)).convert("RGB")
 
 
@@ -404,7 +393,8 @@ def wizard_small(scale, glyphs):
 
 
 if __name__ == "__main__":
-    serif = Glyphs(SERIF)
+    word = Glyphs(SERIF)
+    serif = coin_serif()                         # the S on the coin
     os.makedirs(OUT, exist_ok=True)
     big = icon(512, serif)
     big.save(os.path.join(OUT, "scontrino_icon.png"))
@@ -414,17 +404,16 @@ if __name__ == "__main__":
     imgs[256].save(os.path.join(OUT, "scontrino_icon.ico"), sizes=[(s, s) for s in sizes],
                    append_images=[imgs[s] for s in sizes[:-1]])
     icon(1024, serif).save(os.path.join(OUT, "scontrino_icon.icns"))
-    logo(256, serif, serif).save(os.path.join(OUT, "scontrino_logo.png"))
+    logo(256, serif, word).save(os.path.join(OUT, "scontrino_logo.png"))
     chevron().save(os.path.join(OUT, "chevron.png"))
-    with open(os.path.join(OUT, "scontrino_icon.svg"), "w", encoding="utf-8") as f:
-        f.write(svg_icon(serif))
+    svg_icon(serif, os.path.join(OUT, "scontrino_icon.svg"))
     with open(os.path.join(OUT, "mark_s.txt"), "w", encoding="utf-8") as f:
         f.write(mark_path_json(serif))
     os.makedirs(DOCS, exist_ok=True)
     big.resize((256, 256), Image.LANCZOS).save(os.path.join(DOCS, "icon.png"))
-    logo(160, serif, serif).save(os.path.join(DOCS, "logo.png"))
+    logo(160, serif, word).save(os.path.join(DOCS, "logo.png"))
     os.makedirs(INSTALLER, exist_ok=True)
     for k in (1, 2):                         # 100% and 200% DPI; Inno Setup picks the best match
-        wizard_large(k, serif, serif).save(os.path.join(INSTALLER, f"wizard_large_{k}x.bmp"))
+        wizard_large(k, serif, word).save(os.path.join(INSTALLER, f"wizard_large_{k}x.bmp"))
         wizard_small(k, serif).save(os.path.join(INSTALLER, f"wizard_small_{k}x.bmp"))
     print("assets written to", os.path.abspath(OUT))

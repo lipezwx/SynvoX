@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" alt="Scontrino app icon: a perforated revenue stamp with a Bodoni S">
+  <img src="docs/icon.png" width="128" alt="Scontrino app icon: a brass coin with an embossed cifrão">
 </p>
 
 <h1 align="center">Scontrino</h1>
@@ -107,7 +107,7 @@ repaired by its check digit. Turn it off in Settings.
 
 ### Motion, and less of it
 
-Handwriting that writes itself, a stamp that lands on the logo, cards that rise and tilt toward the cursor,
+Handwriting that writes itself, a coin that spins onto the logo (and flips on hover), cards that rise and tilt toward the cursor,
 tab pills that glide, numbers that count, a receipt that prints while a file is read, PAGATO and REGISTRATO
 stamps. **Settings → Reduce motion** turns the big moves off and keeps the small hover feedback.
 
@@ -173,7 +173,7 @@ src/scontrino/
   app.py         window, logo, glass widgets, motion helpers, scan tab, settings and details sheets
   finance_ui.py  welcome (language + space), segmented tabs, entry sheet, Bills / Income / Overview
   theme.py       palette (Nero, Panna, Oro, Salvia, Rosso), fonts, motion switch, stylesheet
-  assets/        icon (svg/png/ico/icns), logo, S outline, Bodoni Moda + Great Vibes (SIL OFL)
+  assets/        coin icon (svg/png/ico/icns), logo, cifrão S outline, Bodoni Moda + Great Vibes (SIL OFL)
 scripts/         make_assets.py (logo and icons, vector), screenshots.py (README images)
 docs/            BRAND.md, AI-OCR-RESEARCH.md, screenshots (pt) and docs/en
 ```
@@ -192,8 +192,8 @@ New UI text goes through `tr("English text")`; `tests/test_i18n.py` fails until 
 
 ## Brand
 
-Nero, Panna and Oro, with a quiet Salvia / Panna / Rosso tricolore. A *marca da bollo* for a logo, Bodoni for
-print, Great Vibes for handwriting. See [docs/BRAND.md](docs/BRAND.md).
+Nero, Panna and Oro. A brass coin with the cifrão of R$ for a logo, Bodoni for print, Great Vibes for
+handwriting. See [docs/BRAND.md](docs/BRAND.md).
 
 ## License
 
