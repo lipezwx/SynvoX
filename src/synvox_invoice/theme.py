@@ -1,19 +1,21 @@
 """
-Scontrino visual identity: design tokens + the Qt stylesheet.
+Synvox visual identity: design tokens + the Qt stylesheet.
 
-Palette (2.0, "a café in Parma at night"):
-    Nero     #0E0D0C  warm near-black, the canvas
-    Panna    #EFEAE0  cream: text, icons, the primary button (kept under the name CREAM)
-    Oro      #CDB07A  brass: the brand accent. Handwriting, swashes, focus, the AI.
-    Salvia   #8DB39A  sage: money in, "on" states. Used sparingly (it was the whole app in 1.x).
-    Rosso    #D9694E  terracotta: overdue and missing data only.
-Oro is also the logo's brass coin: the accent and the mark are the same metal.
+Palette (v1.4, monochrome):
+    Ink     #0B100E  near-black green, the canvas
+    Mist    #E8EDE7  cool off-white, the single "light" colour (kept under the name CREAM)
+    Sage    #86B596  the one accent: focus, "on" states, live AI. Used sparingly.
+Everything else is derived from Ink and Mist so the UI stays monochrome, with a faint green cast.
 
-The neutral steps (panel, line, muted...) are plain mixes of Nero and Panna, so a new surface can
-never drift off-brand. The ambient glow is espresso and brass with only a hint of olive.
+Like Raining Md, the neutral steps (panel, line, muted...) are plain mixes of Ink and Cream,
+so a new surface can never drift off-brand. Forest is the one Synvox-only accent: it tints
+the ambient glow behind the glass surfaces.
 
-Design language: big type, generous spacing, pill shapes, translucent acrylic surfaces, Bodoni for
-the few words that should feel printed, Great Vibes for the few that should feel handwritten.
+Design language: iOS-like. Big type, generous spacing, pill shapes, translucent "glass" surfaces.
+
+2.0 adds no colours to the brand: ORO (the accent name used by the 2.0 widgets) is Sage, AMBER marks a
+value the reader wasn't sure of, and every animation goes through ms() so Settings > Reduce motion can
+switch the big ones off.
 """
 import os
 
@@ -22,34 +24,34 @@ from PySide6.QtGui import QColor, QFont
 from . import paths
 
 # ---- core palette -------------------------------------------------
-INK = QColor("#0E0D0C")          # nero: window / canvas
-CREAM = QColor("#EFEAE0")        # panna: text, icons, primary button
-CREAM_HI = QColor("#FBF8F1")     # hover state for light surfaces
-CREAM_DIM = QColor("#C9C3B6")    # pressed / secondary light
-ORO = QColor("#CDB07A")          # brass: the brand accent
-ORO_HI = QColor("#E2C995")
-ORO_DIM = QColor("#8C7650")
-SAGE = QColor("#8DB39A")         # salvia: money in, on-states
-SAGE_DIM = QColor("#55745F")
-DANGER = QColor("#D9694E")       # rosso: overdue, missing data
-AMBER = QColor("#E0A85A")        # "please double-check": low-confidence values
+INK = QColor("#0B100E")          # window / canvas
+CREAM = QColor("#E8EDE7")        # "mist": text, icons, primary button
+CREAM_HI = QColor("#F7FAF5")     # hover state for light surfaces
+CREAM_DIM = QColor("#B9C4BB")    # pressed / secondary light
+SAGE = QColor("#86B596")         # the single accent: on-states, focus, AI
+SAGE_DIM = QColor("#4E7A5E")
 
 # ---- derived surfaces --------------------------------------------
-SURFACE = QColor("#171513")      # cards, popups
-SURFACE_HI = QColor("#201D1A")   # raised surface
-FOREST = QColor("#2B2219")       # ambient glow: espresso (name kept from 1.x)
-FOREST_DEEP = QColor("#17130F")  # deep glow
-OLIVE = QColor("#1E2A22")        # the last hint of green in the backdrop
+SURFACE = QColor("#121915")      # cards, popups
+SURFACE_HI = QColor("#19221D")   # raised surface
+FOREST = QColor("#1F3A2B")       # ambient glow (subtle green)
+FOREST_DEEP = QColor("#122019")  # deep glow
+OLIVE = QColor("#16271E")        # low glow in the corner
+
+# the accent under the name the 2.0 widgets use: in Synvox it is Sage
+ORO = SAGE
+ORO_HI = QColor("#A9D1B6")
+ORO_DIM = SAGE_DIM
 
 
 def mix(a, b, t):
-    """Blend colour a towards b by t (0..1)."""
+    """Blend colour a towards b by t (0..1), same recipe as Raining Md's Theme."""
     return QColor(round(a.red() + (b.red() - a.red()) * t),
                   round(a.green() + (b.green() - a.green()) * t),
                   round(a.blue() + (b.blue() - a.blue()) * t))
 
 
-# ---- tonal ramp (Nero -> Panna) -----------------------------------
+# ---- tonal ramp (Ink -> Cream), borrowed from Raining Md ----------
 PANEL = mix(INK, CREAM, 0.05)    # resting cards
 PANEL2 = mix(INK, CREAM, 0.09)   # raised cards
 HOVER = mix(INK, CREAM, 0.10)
@@ -59,7 +61,13 @@ DIM = mix(INK, CREAM, 0.30)
 MUTED = mix(INK, CREAM, 0.50)    # captions, placeholders
 SOFT = mix(INK, CREAM, 0.74)     # secondary text
 
+# ---- feedback -----------------------------------------------------
+DANGER = QColor("#E0785A")       # warm terracotta, readable on ink
+AMBER = QColor("#E0B062")        # "please double-check": a value the reader wasn't sure of
+
 # ---- type scale (px) ---------------------------------------------
+# Every size below (and every literal size passed to font()) is multiplied by UI_SCALE, so the
+# whole app grows or shrinks in one place. 1.12 = the 1.6 "bigger type" pass.
 UI_SCALE = 1.12
 T_LARGE = 40      # screen title
 T_TITLE = 24      # card titles, counts
@@ -80,6 +88,7 @@ BTN_H = 50
 
 FONT_FAMILIES = ["SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Inter",
                  "Helvetica Neue", "Arial"]
+
 
 # ---- motion ---------------------------------------------------------
 # One switch for everyone who prefers a calmer screen (Settings > Reduce motion): entrances,
@@ -104,37 +113,28 @@ def css(color, alpha=1.0):
     return f"rgba({color.red()},{color.green()},{color.blue()},{alpha})"
 
 
-_families = {}
-
-
-def _family(file, fallback):
-    if file not in _families:
-        from PySide6.QtGui import QFontDatabase
-        fid = QFontDatabase.addApplicationFont(paths.asset(file))
-        fams = QFontDatabase.applicationFontFamilies(fid) if fid >= 0 else []
-        _families[file] = fams[0] if fams else ""
-    fam = _families[file]
-    return ([fam] if fam else []) + fallback
-
-
-HAND_FALLBACK = ["Segoe Script", "Snell Roundhand", "Apple Chancery", "URW Chancery L", "cursive"]
-SERIF_FALLBACK = ["Bodoni 72", "Bodoni MT", "Didot", "Playfair Display", "Georgia", "serif"]
-HAND_SCALE = 1.32       # Great Vibes has a small x-height: same visual size as the old Caveat
+HAND_FALLBACK = ["Segoe Print", "Bradley Hand", "Noteworthy", "Comic Neue"]
+_hand_family = None
 
 
 def hand_font(size):
-    """Fine handwriting (Great Vibes, SIL OFL, bundled): greetings, dates, card titles.
+    """Handwriting face for the welcome screen: Caveat (SIL OFL, bundled in assets/).
     Loaded on first use, because the font database needs a running QApplication."""
-    return font(size * HAND_SCALE, QFont.Normal, _family("GreatVibes-Regular.ttf", HAND_FALLBACK))
+    global _hand_family
+    if _hand_family is None:
+        from PySide6.QtGui import QFontDatabase
+        fid = QFontDatabase.addApplicationFont(paths.asset("Caveat-SemiBold.ttf"))
+        fams = QFontDatabase.applicationFontFamilies(fid) if fid >= 0 else []
+        _hand_family = fams[0] if fams else ""
+    fams = ([_hand_family] if _hand_family else []) + HAND_FALLBACK
+    return font(size, QFont.DemiBold, fams)
 
 
 def serif_font(size, italic=False):
-    """Bodoni Moda (SIL OFL, bundled): the wordmark and the big screen titles."""
-    if italic:
-        f = font(size, QFont.Medium, _family("BodoniModa-Italic.ttf", SERIF_FALLBACK))
-        f.setItalic(True)
-        return f
-    return font(size, QFont.DemiBold, _family("BodoniModa-SemiBold.ttf", SERIF_FALLBACK))
+    """Display face for titles. Synvox titles are the UI face in bold (no serif in this brand)."""
+    f = font(size, QFont.Bold)
+    f.setItalic(italic)
+    return f
 
 
 def font(size, weight=QFont.Normal, families=FONT_FAMILIES):
@@ -162,13 +162,13 @@ QLineEdit, QComboBox {{
     padding: 0 20px;
     min-height: {FIELD_H - 2}px;
     font-size: {px(T_BODY)}px;
-    selection-background-color: {ORO.name()};
+    selection-background-color: {SAGE.name()};
     selection-color: {INK.name()};
 }}
 QLineEdit:hover, QComboBox:hover {{ background: {css(CREAM, 0.10)}; }}
 QLineEdit:focus, QComboBox:focus {{
     background: {css(CREAM, 0.10)};
-    border: 2px solid {css(ORO, 0.85)};
+    border: 2px solid {css(SAGE, 0.85)};
     padding: 0 19px;
 }}
 QLineEdit#amount {{
@@ -221,9 +221,8 @@ QScrollBar:horizontal {{ height: 12px; }} QScrollBar:vertical {{ width: 12px; }}
 QScrollBar::handle {{
     background: {css(CREAM, 0.22)}; border-radius: 3px; min-width: 40px; min-height: 40px; margin: 3px;
 }}
-QScrollBar::handle:hover {{ background: {css(ORO, 0.6)}; }}
+QScrollBar::handle:hover {{ background: {css(CREAM, 0.5)}; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{
     background: none; border: none;
 }}
-QScrollArea {{ background: transparent; }}
 """

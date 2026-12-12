@@ -9,7 +9,7 @@ from .theme import font
 
 
 def selftest():
-    """`Scontrino.exe --selftest`: import every module, build the window offscreen,
+    """`SynvoxInvoiceExtractor.exe --selftest`: import every module, build the window offscreen,
     write the result to selftest.txt next to the exe (a windowed exe has no console) and exit.
     The installer build runs this so a broken bundle never ships. Each stage is written as it
     starts, so a hang shows where it stopped."""
@@ -33,7 +33,7 @@ def selftest():
         log("stage window")
         App()
         log("stage ocr")
-        os.environ.setdefault("SCONTRINO_OCR_ENGINE", "rapidocr")   # don't probe external binaries
+        os.environ.setdefault("SYNVOX_OCR_ENGINE", "rapidocr")   # don't probe external binaries
         engine = ocr.get_engine()
         try:
             import zxingcpp  # noqa: F401
@@ -56,7 +56,7 @@ def main():
     app.setOrganizationName(ORG_NAME)
     app.setApplicationVersion(__version__)
     app.setFont(font(15))
-    app.setWindowIcon(QIcon(paths.asset("scontrino_icon.png")))
+    app.setWindowIcon(QIcon(paths.asset("synvox_icon.png")))
     window = App()
     window.show()
     return app.exec()

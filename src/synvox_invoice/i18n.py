@@ -1,5 +1,5 @@
 """
-Scontrino speaks Brazilian Portuguese and English. No GUI code here.
+Synvox speaks Brazilian Portuguese and English. No GUI code here.
 
     from .i18n import tr, trn
     tr("Bills")                                  -> "Contas" (pt) / "Bills" (en)

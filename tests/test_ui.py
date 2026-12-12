@@ -19,8 +19,8 @@ def qapp():
 def window(qapp, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    from scontrino import i18n
-    from scontrino.app import App
+    from synvox_invoice import i18n
+    from synvox_invoice.app import App
     w = App()
     yield w
     i18n.set_lang("en", persist=False)
@@ -32,14 +32,14 @@ def window(qapp, tmp_path, monkeypatch):
 def test_first_run_asks_for_the_language(window):
     assert window.welcome.stage == "lang"          # no lang.txt yet
     window.welcome.language.emit("pt")
-    from scontrino import i18n
+    from synvox_invoice import i18n
     assert i18n.lang() == "pt" and i18n.saved() == "pt"
     assert window.welcome.stage == "mode"
     assert window.welcome.cards["company"].title == "Finanças da empresa"
 
 
 def test_language_switch_rebuilds_and_keeps_rows(window):
-    from scontrino import core, finance_ui as fui, i18n
+    from synvox_invoice import core, finance_ui as fui, i18n
     window.set_language("en")
     window.open_mode("personal")
     row = ["11/2026", "05/11/2026", "77", "10,00", "ACME", "", "20/11/2026", "x", "", "", "NF", "", ""]
@@ -54,7 +54,7 @@ def test_language_switch_rebuilds_and_keeps_rows(window):
 
 
 def test_details_and_settings_open(window):
-    from scontrino import core, docintel
+    from synvox_invoice import core, docintel
     window.set_language("en")
     window.open_mode("company")
     row = ["11/2026", "05/11/2026", "77", "10,00", "ACME", "", "20/11/2026", "x", "", "", "NF", "", ""]
@@ -62,7 +62,7 @@ def test_details_and_settings_open(window):
                         {"impostos": {"cbs": 1.0, "ibs": 0.1}, "parcelas": [{"numero": "1", "valor": 10}]})
     window._extra["/tmp/b.pdf"] = x
     r = window._insert_row("/tmp/b.pdf", x)
-    from scontrino.app import CONF_ROLE
+    from synvox_invoice.app import CONF_ROLE
     assert window.table.item(r, core.VAL + 1).data(CONF_ROLE) == 0.3      # amber: unsure
     window.table.selectRow(r)
     window.show_details()

@@ -1,9 +1,9 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller spec: one-folder, windowed build of Scontrino, for Windows, macOS and Linux.
-#   pyinstaller installer/scontrino.spec --noconfirm
-# Windows: dist/Scontrino/Scontrino.exe   (packaged by scontrino.iss)
-# macOS:   dist/Scontrino.app                       (packaged by build_macos.sh)
-# Linux:   dist/Scontrino/Scontrino       (packaged by build_linux.sh)
+# PyInstaller spec: one-folder, windowed build of Synvox Invoice Extractor, for Windows, macOS and Linux.
+#   pyinstaller installer/synvox.spec --noconfirm
+# Windows: dist/SynvoxInvoiceExtractor/SynvoxInvoiceExtractor.exe   (packaged by synvox.iss)
+# macOS:   dist/Synvox Invoice Extractor.app                       (packaged by build_macos.sh)
+# Linux:   dist/SynvoxInvoiceExtractor/SynvoxInvoiceExtractor       (packaged by build_linux.sh)
 import os
 import re
 import sys
@@ -12,8 +12,8 @@ from PyInstaller.utils.hooks import collect_all
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 SRC = os.path.join(ROOT, "src")
-ASSETS = os.path.join(SRC, "scontrino", "assets")
-with open(os.path.join(SRC, "scontrino", "__init__.py"), encoding="utf-8") as f:
+ASSETS = os.path.join(SRC, "synvox_invoice", "assets")
+with open(os.path.join(SRC, "synvox_invoice", "__init__.py"), encoding="utf-8") as f:
     VERSION = re.search(r'__version__\s*=\s*"([^"]+)"', f.read()).group(1)
 
 MAC, WIN = sys.platform == "darwin", sys.platform == "win32"
@@ -36,8 +36,8 @@ a = Analysis(
     [os.path.join(SPECPATH, "launch.py")],       # not __main__.py: see launch.py
     pathex=[SRC],
     binaries=ocr_bins,
-    datas=[(ASSETS, os.path.join("scontrino", "assets"))] + ocr_datas,
-    hiddenimports=["scontrino", "scontrino.__main__", "pypdf", "openpyxl", "PIL"] + ocr_hidden,
+    datas=[(ASSETS, os.path.join("synvox_invoice", "assets"))] + ocr_datas,
+    hiddenimports=["synvox_invoice", "synvox_invoice.__main__", "pypdf", "openpyxl", "PIL"] + ocr_hidden,
     excludes=["tkinter", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets",
               "PySide6.Qt3DCore", "PySide6.QtQuick", "PySide6.QtQml", "PySide6.QtMultimedia",
               *DROP],
@@ -46,9 +46,9 @@ a = Analysis(
 pyz = PYZ(a.pure)
 
 if WIN:
-    icon = os.path.join(ASSETS, "scontrino_icon.ico")
+    icon = os.path.join(ASSETS, "synvox_icon.ico")
 elif MAC:
-    icon = os.path.join(ASSETS, "scontrino_icon.icns")
+    icon = os.path.join(ASSETS, "synvox_icon.icns")
 else:
     icon = None
 
@@ -57,7 +57,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="Scontrino",
+    name="SynvoxInvoiceExtractor",
     debug=False,
     strip=False,
     upx=False,
@@ -72,24 +72,24 @@ coll = COLLECT(
     a.datas,
     strip=False,
     upx=False,
-    name="Scontrino",
+    name="SynvoxInvoiceExtractor",
 )
 
 if MAC:
     app = BUNDLE(
         coll,
-        name="Scontrino.app",
+        name="Synvox Invoice Extractor.app",
         icon=icon,
-        bundle_identifier="com.scontrino.app",
+        bundle_identifier="com.synvox.invoiceextractor",
         version=VERSION,
         info_plist={
-            "CFBundleName": "Scontrino",
-            "CFBundleDisplayName": "Scontrino",
+            "CFBundleName": "Synvox",
+            "CFBundleDisplayName": "Synvox Invoice Extractor",
             "CFBundleShortVersionString": VERSION,
             "CFBundleVersion": VERSION,
             "NSHighResolutionCapable": True,
             "LSMinimumSystemVersion": "12.0",
-            "NSHumanReadableCopyright": "Scontrino",
+            "NSHumanReadableCopyright": "Synvox",
             "LSApplicationCategoryType": "public.app-category.finance",
         },
     )

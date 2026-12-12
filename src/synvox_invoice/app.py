@@ -26,139 +26,54 @@ TIPOS = ["NF", "CTE", "Serviço", "Fatura"]
 
 
 # =====================
-# THE MARK (vector, drawn at any size): a brass coin with an embossed cifrão (the S of R$)
+# SYNVOX MARK (vector, drawn at any size)
 # =====================
-_S_PATH = None
+def mark_path(cx, cy, r):
+    """The Synvox 'S': two stacked arcs, one continuous stroke. r = radius of each arc."""
+    upper = QRectF(cx - r, cy - 2 * r, 2 * r, 2 * r)
+    lower = QRectF(cx - r, cy, 2 * r, 2 * r)
+    p = QPainterPath()
+    p.arcMoveTo(upper, 30)
+    p.arcTo(upper, 30, 240)      # up and over to the left, ends at the middle
+    p.arcTo(lower, 90, -240)     # down and round to the right, ends bottom-left
+    return p
 
 
-def s_glyph():
-    """The Bodoni 'S' of the logo, centred on (0, 0), 1000 units tall (from assets/mark_s.txt)."""
-    global _S_PATH
-    if _S_PATH is None:
-        path = QPainterPath()
-        try:
-            with open(paths.asset("mark_s.txt"), encoding="utf-8") as f:
-                toks = re.findall(r"[MLCQZ]|-?\d+(?:\.\d+)?", f.read())
-        except OSError:
-            toks = []
-        i, cmd = 0, None
-        nums = lambda k: [float(t) for t in toks[i:i + k]]      # noqa: E731
-        while i < len(toks):
-            if toks[i] in "MLCQZ":
-                cmd = toks[i]
-                i += 1
-                if cmd == "Z":
-                    path.closeSubpath()
-                continue
-            if cmd == "M":
-                path.moveTo(*nums(2)); i += 2
-            elif cmd == "L":
-                path.lineTo(*nums(2)); i += 2
-            elif cmd == "C":
-                a = nums(6); path.cubicTo(*a); i += 6
-            elif cmd == "Q":
-                a = nums(4); path.quadTo(*a); i += 4
-            else:
-                i += 1
-        _S_PATH = path
-    return _S_PATH
-
-
-BRASS_HI, BRASS_LO = QColor("#F1DCA6"), QColor("#8C6E3C")
-BRASS_EDGE, BRASS_DEEP = QColor("#6B5229"), QColor("#4A3719")
-
-
-def _cifrao(p, c, gh, color, bars):
-    bw, over = gh * 0.058, gh * 0.13
-    p.setBrush(color)
-    for x in ((c.x() - gh * 0.085, c.x() + gh * 0.085) if bars == 2 else (c.x(),)):
-        p.drawRect(QRectF(x - bw / 2, c.y() - gh / 2 - over, bw, gh + 2 * over))
-    p.save()
-    p.translate(c)
-    p.scale(gh / 1000, gh / 1000)
-    p.drawPath(s_glyph())
-    p.restore()
-
-
-def paint_coin(p, c, r, turn=0.0, detail=None):
-    """The brass coin of the logo, centred on c. turn (radians) spins it about its vertical axis:
-    the face narrows to an ellipse and the milled edge shows, as when a coin is flipped."""
-    detail = r >= 22 if detail is None else detail
-    sx = math.cos(turn)
-    w = max(0.06, abs(sx))
-    side = math.sin(turn)
-    th = r * 0.12
-    p.save()
-    p.setRenderHint(QPainter.Antialiasing)
-    p.setPen(Qt.NoPen)
-    # the edge: shifted down (seen from a little above) and sideways while spinning
-    edge_c = QPointF(c.x() + side * r * 0.16, c.y() + th)
-    g = QLinearGradient(edge_c.x() - r, 0, edge_c.x() + r, 0)
-    g.setColorAt(0, BRASS_DEEP)
-    g.setColorAt(0.4, BRASS_EDGE)
-    g.setColorAt(0.75, BRASS_LO)
-    g.setColorAt(1, BRASS_DEEP)
-    p.setBrush(g)
-    p.drawEllipse(edge_c, r * w + abs(side) * r * 0.06, r)
-    # face
-    fg = QRadialGradient(QPointF(c.x() - r * 0.35 * w, c.y() - r * 0.45), r * 1.2)
-    fg.setColorAt(0, BRASS_HI)
-    fg.setColorAt(0.45, ORO)
-    fg.setColorAt(1, BRASS_LO)
-    p.setBrush(fg)
-    p.drawEllipse(c, r * w, r)
-    # raised rim
-    ring = r * (0.84 if detail else 0.80)
-    p.setBrush(Qt.NoBrush)
-    p.setPen(QPen(rgba(BRASS_HI, 200), max(1.0, r * 0.035)))
-    p.drawEllipse(QPointF(c.x(), c.y() + r * 0.015), ring * w, ring)
-    p.setPen(QPen(rgba(BRASS_EDGE, 220), max(1.0, r * 0.035)))
-    p.drawEllipse(c, ring * w, ring)
-    # embossed cifrão (squeezed with the face while the coin turns)
-    p.setPen(Qt.NoPen)
-    p.translate(c)
-    p.scale(w, 1)
-    p.translate(-c)
-    gh = r * (0.92 if detail else 1.06)
-    bars = 2 if detail else 1
-    _cifrao(p, QPointF(c.x(), c.y() + r * 0.025), gh, rgba(BRASS_HI, 220), bars)
-    _cifrao(p, c, gh, BRASS_DEEP, bars)
-    p.restore()
-
-
-def paint_mark(p, rect, paper=None, ink=None, detail=None):
-    """The coin fitted into rect (kept for callers of the 2.0 stamp mark)."""
-    r = min(rect.width(), rect.height()) / 2 * 0.92
-    paint_coin(p, QPointF(rect.center().x(), rect.center().y() - r * 0.06), r, 0.0, detail)
+def partial(path, t):
+    """The first t (0..1) of a path, as a pen would have drawn it so far."""
+    if t >= 0.999:
+        return path
+    out = QPainterPath()
+    n = 64
+    for i in range(n + 1):
+        pt = path.pointAtPercent(t * i / n)
+        out.moveTo(pt) if i == 0 else out.lineTo(pt)
+    return out
 
 
 class LogoMark(QAbstractButton):
-    """Coin + 'Scontrino' in Bodoni. The coin spins in when the window opens, flips once when the
-    pointer comes over it, and the whole thing takes you home (the welcome screen) on click."""
+    """Rounded square frame + S mark + SYNVOX wordmark. When the window opens the frame fades in and
+    the S draws itself in one stroke; on hover the S turns sage and glows. Click: home (welcome)."""
 
-    def __init__(self, height=40):
+    def __init__(self, height=34):
         super().__init__()
         self._h = height
-        self._word_font = serif_font(height * 0.66 / 1.12)
-        text_w = QFontMetrics(self._word_font).horizontalAdvance("Scontrino")
-        self.setFixedSize(int(height + 14 + text_w + 8), height + 6)
+        self._word_font = font(int(height * 0.50), QFont.Black)
+        text_w = QFontMetrics(self._word_font).horizontalAdvance("SYNVOX")
+        self.setFixedSize(int(height * 1.22 + text_w + 6), height)
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.NoFocus)
         self._in = 1.0
-        self._turn = 0.0
         self._hover = 0.0
         self._a_in = QVariantAnimation(self)
-        self._a_in.setEasingCurve(QEasingCurve.OutCubic)
+        self._a_in.setEasingCurve(QEasingCurve.InOutCubic)
         self._a_in.valueChanged.connect(lambda v: (setattr(self, "_in", float(v)), self.update()))
-        self._a_flip = QVariantAnimation(self)
-        self._a_flip.setEasingCurve(QEasingCurve.OutCubic)
-        self._a_flip.valueChanged.connect(lambda v: (setattr(self, "_turn", float(v)), self.update()))
         self._a_hover = QVariantAnimation(self)
         self._a_hover.setEasingCurve(QEasingCurve.OutCubic)
         self._a_hover.valueChanged.connect(lambda v: (setattr(self, "_hover", float(v)), self.update()))
 
     def stamp_in(self, delay=120):
-        """Entrance: the coin drops in spinning (two turns) and lands face up."""
+        """Entrance: frame fades in, the S is written, the wordmark slides in."""
         if not ms(1):
             return
         self._in = 0.0
@@ -169,24 +84,15 @@ class LogoMark(QAbstractButton):
         self._a_in.setDuration(1100)
         QTimer.singleShot(delay, self._a_in.start)
 
-    def _flip(self):
-        if not ms(1) or self._a_flip.state() == QVariantAnimation.Running:
-            return
-        self._a_flip.setStartValue(0.0)
-        self._a_flip.setEndValue(2 * math.pi)
-        self._a_flip.setDuration(700)
-        self._a_flip.start()
-
     def _hover_to(self, v):
         self._a_hover.stop()
         self._a_hover.setStartValue(self._hover)
         self._a_hover.setEndValue(float(v))
-        self._a_hover.setDuration(ms(300))
+        self._a_hover.setDuration(ms(260))
         self._a_hover.start()
 
     def enterEvent(self, e):
         self._hover_to(1)
-        self._flip()
         super().enterEvent(e)
 
     def leaveEvent(self, e):
@@ -196,31 +102,31 @@ class LogoMark(QAbstractButton):
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        h = self._h
-        k = self._in
-        r = h * 0.44
-        c = QPointF(3 + r, self.height() / 2 - r * 0.06)
-        drop = (1 - min(1.0, k)) * h * 0.9                # falls from above while spinning
-        turn = self._turn + (1 - k) * 4 * math.pi
-        p.save()
-        p.setOpacity(max(0.0, min(1.0, k * 1.6)))
-        if self._hover > 0.01:                            # a warm glint under the coin
-            g = QRadialGradient(c, r * 2)
-            g.setColorAt(0, rgba(ORO, 60 * self._hover))
-            g.setColorAt(1, rgba(ORO, 0))
+        h, k, hv = self._h, self._in, self._hover
+        frame = QRectF(1.5, 1.5, h - 3, h - 3)
+        if hv > 0.01:                                   # soft sage glow behind the frame
+            g = QRadialGradient(frame.center(), h)
+            g.setColorAt(0, rgba(SAGE, 70 * hv))
+            g.setColorAt(1, rgba(SAGE, 0))
             p.setPen(Qt.NoPen)
             p.setBrush(g)
-            p.drawEllipse(c, r * 2, r * 2)
-        paint_coin(p, QPointF(c.x(), c.y() - drop), r, turn, detail=False)
-        p.restore()
-        # the wordmark slides in after the coin lands
-        t = max(0.0, min(1.0, (k - 0.55) / 0.45)) if self._a_in.state() else 1.0
+            p.drawEllipse(frame.center(), h, h)
+        p.setOpacity(min(1.0, k * 2.5))
+        p.setPen(QPen(mix(CREAM, SAGE, hv), max(2.0, h * 0.045)))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(frame, h * 0.24, h * 0.24)
+        p.setOpacity(1.0)
+        draw = max(0.0, min(1.0, (k - 0.15) / 0.6))
+        if draw > 0:
+            pen = QPen(mix(CREAM, SAGE, hv), h * 0.075, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+            p.setPen(pen)
+            p.drawPath(partial(mark_path(h / 2, h / 2, h * 0.14), draw))
+        t = max(0.0, min(1.0, (k - 0.6) / 0.4)) if self._a_in.state() else 1.0
         p.setOpacity(t)
-        p.setPen(mix(CREAM, ORO_HI, self._hover * 0.6))
+        p.setPen(CREAM)
         p.setFont(self._word_font)
-        x = c.x() + r + 14 - (1 - t) * 10
-        p.drawText(QRectF(x, 0, self.width() - x, self.height()), Qt.AlignLeft | Qt.AlignVCenter,
-                   "Scontrino")
+        x = h + h * 0.22 - (1 - t) * 10
+        p.drawText(QRectF(x, 0, self.width() - x, h), Qt.AlignLeft | Qt.AlignVCenter, "SYNVOX")
 
 
 # =====================
@@ -295,7 +201,7 @@ def glass_edge(rect, h, width=1.0, top=90, bottom=24):
 
 
 class GlassButton(HoverMixin, QPushButton):
-    """Pill button. kind='glass' is translucent, kind='primary' is solid panna with a brass glow
+    """Pill button. kind='glass' is translucent, kind='primary' is solid mist with a sage glow
     and a light sheen that sweeps across on hover, kind='danger' is a terracotta wash (used only
     while a delete waits for its confirmation)."""
 
@@ -420,7 +326,7 @@ class GlassButton(HoverMixin, QPushButton):
 
 
 class Switch(HoverMixin, QAbstractButton):
-    """iOS-style toggle. On = salvia track with a panna knob, off = glass track."""
+    """iOS-style toggle. On = sage track with a mist knob, off = glass track."""
 
     def __init__(self):
         super().__init__()
@@ -513,7 +419,7 @@ def noise_tile():
 
 def paint_acrylic(widget, p, path, tint_alpha=150, veil=14):
     """Fill `path` (widget coordinates) with acrylic: the window backdrop, heavily blurred,
-    under a nero tint, a faint panna veil and grain."""
+    under an ink tint, a faint mist veil and grain."""
     win = widget.window()
     blur = getattr(win, "_backdrop_blur", None)
     p.save()
@@ -608,12 +514,11 @@ def stagger_in(widgets, base=0, step=70, duration=420, rise=16):
 
 
 # =====================
-# RUBBER STAMP (the "PAGATO" moment)
+# RUBBER STAMP (the "PAID" moment)
 # =====================
 class RubberStamp(QWidget):
     """A rubber stamp that slams onto the screen, holds a beat and fades: used when bills are
-    paid ("PAGATO") or a scan lands in the books ("REGISTRATO"). Italian on purpose: it is the
-    word on the receipt stamp; the line under it says the same thing in your language."""
+    paid (PAID / PAGO) or a scan lands in the books (ADDED / LANÇADO)."""
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -856,13 +761,13 @@ class DropZone(HoverMixin, QWidget):
 # =====================
 FLAG_ROLE = Qt.UserRole + 1       # True on a required cell that is still empty
 CONF_ROLE = Qt.UserRole + 2       # 0..1: how sure the reader was of this cell
-BORN_ROLE = Qt.UserRole + 3       # time.monotonic() when the row arrived (brief brass flash)
+BORN_ROLE = Qt.UserRole + 3       # time.monotonic() when the row arrived (brief sage flash)
 LOW_CONF = 0.6
 
 
 class RowDelegate(QStyledItemDelegate):
     """Hairline between rows, a soft rounded red wash on required cells that are empty, an amber
-    wash on values the reader wasn't sure of, and a brief brass flash on rows that just arrived."""
+    wash on values the reader wasn't sure of, and a brief sage flash on rows that just arrived."""
 
     def paint(self, painter, option, index):
         born = index.data(BORN_ROLE)
@@ -1029,7 +934,7 @@ class ReaderChip(HoverMixin, QAbstractButton):
         p.setBrush(glass_fill(rect, h, top=26, bottom=12, lift=26))
         p.setPen(glass_edge(rect, h))
         p.drawRoundedRect(rect, r, r)
-        # status dot: brass + breathing halo when the AI is live
+        # status dot: sage + breathing halo when the AI is live
         c = QPointF(rect.left() + 24, rect.center().y())
         if self.ai:
             k = 0.5 + 0.5 * math.sin(self._t * 2.2)
@@ -1275,7 +1180,7 @@ class SettingsPanel(SidePanel):
         self.sw_acrylic = Switch()
         lay.addLayout(switch_row(tr("Acrylic window (Windows)"), self.sw_acrylic))
         self.sw_acrylic.setEnabled(winfx.supported())
-        ver = QLabel(f"Scontrino {__version__}")
+        ver = QLabel(f"Synvox Invoice Extractor {__version__}")
         ver.setFont(font(12))
         ver.setStyleSheet(f"color: {MUTED.name()}; padding-left: 6px;")
         lay.addSpacing(6)
@@ -1641,7 +1546,7 @@ class DetailsPanel(SidePanel):
 # TITLE (greeting + space name; click to switch space)
 # =====================
 class TitleSwitch(HoverMixin, QAbstractButton):
-    """Handwritten greeting over the space name in Bodoni. The whole thing is a button that takes
+    """Handwritten greeting over the space name in bold. The whole thing is a button that takes
     you back to choose a space; a small ⇄ appears on hover so it doesn't need its own button."""
 
     def __init__(self):
@@ -1650,7 +1555,7 @@ class TitleSwitch(HoverMixin, QAbstractButton):
         self.setFocusPolicy(Qt.StrongFocus)
         self._init_hover()
         self.greet, self.title = "", ""
-        self._gf = hand_font(23)
+        self._gf = hand_font(30)
         self._tf = serif_font(T_LARGE)
         self.setToolTip(tr("Switch space"))
 
@@ -1666,7 +1571,7 @@ class TitleSwitch(HoverMixin, QAbstractButton):
     def sizeHint(self):
         w = max(QFontMetrics(self._gf).horizontalAdvance(self.greet),
                 QFontMetrics(self._tf).horizontalAdvance(self.title) + 44)
-        return QSize(w + 8, QFontMetrics(self._gf).height() + QFontMetrics(self._tf).height() - 22)
+        return QSize(w + 8, QFontMetrics(self._gf).height() + QFontMetrics(self._tf).height() - 10)
 
     def minimumSizeHint(self):
         return self.sizeHint()
@@ -1678,12 +1583,12 @@ class TitleSwitch(HoverMixin, QAbstractButton):
         p.setFont(self._gf)
         p.setPen(ORO)
         p.drawText(QRectF(2, 0, self.width(), gfm.height()), Qt.AlignLeft | Qt.AlignVCenter, self.greet)
-        y = gfm.height() - 22
+        y = gfm.height() - 10
         p.setFont(self._tf)
         p.setPen(mix(CREAM, CREAM_HI, self._hover))
         tw = tfm.horizontalAdvance(self.title)
         p.drawText(QRectF(2, y, tw + 4, tfm.height()), Qt.AlignLeft | Qt.AlignVCenter, self.title)
-        if self._hover > 0.01:                             # brass underline drawn in + the ⇄ hint
+        if self._hover > 0.01:                             # sage underline drawn in + the ⇄ hint
             uy = y + tfm.height() - 4
             p.setPen(QPen(rgba(ORO, 200 * self._hover), 2, Qt.SolidLine, Qt.RoundCap))
             p.drawLine(QPointF(3, uy), QPointF(3 + tw * self._hover, uy))
@@ -1832,7 +1737,7 @@ class App(QWidget):
         lay = QHBoxLayout(bar)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
-        self.logo = LogoMark(36)
+        self.logo = LogoMark(34)
         self.logo.clicked.connect(self.back_to_welcome)
         lay.addWidget(self.logo, 0, Qt.AlignVCenter)
         lay.addStretch()
@@ -1854,7 +1759,7 @@ class App(QWidget):
         return bar
 
     def _retranslate_chrome(self):
-        self.logo.setToolTip(tr("Scontrino {v} · home", v=__version__))
+        self.logo.setToolTip(tr("Synvox {v} · home", v=__version__))
         self.btn_settings.setToolTip(tr("Settings (Ctrl+,)"))
         self._chrome[0].setToolTip(tr("Minimize"))
         self._chrome[1].setToolTip(tr("Close"))
@@ -2076,7 +1981,7 @@ class App(QWidget):
 
     def export_report(self):
         default = os.path.join(os.path.dirname(paths.default_export_path()),
-                               f"Scontrino_{self.mode}_{datetime.now():%Y-%m}.xlsx")
+                               f"Synvox_{self.mode}_{datetime.now():%Y-%m}.xlsx")
         path, _ = QFileDialog.getSaveFileName(self, tr("Export finance report"), default, "Excel (*.xlsx)")
         if not path:
             return
@@ -2203,7 +2108,7 @@ class App(QWidget):
         self.empty = EmptyState(t.viewport())
         t.viewport().installEventFilter(self)
         self.table = t
-        self._flash = QTimer(self)                     # repaints the brass flash of new rows
+        self._flash = QTimer(self)                     # repaints the sage flash of new rows
         self._flash.timeout.connect(lambda: (t.viewport().update(),
                                              self._flash.stop() if time.monotonic() - getattr(self, "_born", 0) > 1.3
                                              else None))
@@ -2555,7 +2460,7 @@ class App(QWidget):
             self.toast.show_message(msg)
             if added:
                 c = self.list_card.mapTo(self, self.list_card.rect().center())
-                self.stamp.slam("REGISTRATO", trn("{n} bill added", "{n} bills added", added), ORO, c)
+                self.stamp.slam(tr("ADDED"), trn("{n} bill added", "{n} bills added", added), CREAM, c)
             if not self.table.rowCount():
                 QTimer.singleShot(ms(900), lambda: self.tabs.set_index(self._fui.T_BILLS))
 

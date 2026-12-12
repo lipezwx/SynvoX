@@ -7,7 +7,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 # core/ocr have no Qt imports, so these tests run without PySide6 installed
-from scontrino import core  # noqa: E402
+from synvox_invoice import core  # noqa: E402
 
 
 def make_key(uf="35", yymm="2610", cnpj="12345678000195", model="55", serie="001",
@@ -116,4 +116,4 @@ def test_export_creates_then_appends(tmp_path):
     assert ws.max_row == 4                      # header + 3 rows
     assert ws.cell(2, core.VAL + 1).value == 1234.56
     assert ws.cell(2, core.NF + 1).value == 261073
-    assert ws.cell(1, 1).fill.fgColor.rgb.endswith("0E0D0C")   # Scontrino header colour (Nero)
+    assert ws.cell(1, 1).fill.fgColor.rgb.endswith("0D1311")   # Synvox header colour

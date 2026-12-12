@@ -26,13 +26,13 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QButtonGroup,
 
 from . import core, finance, i18n
 from .app import (GlassButton, GlassCard, HoverMixin, RowDelegate, SidePanel, Switch, fade_in,
-                  focus_ring, glass_edge, glass_fill, paint_mark, stagger_in)
+                  focus_ring, glass_edge, glass_fill, stagger_in)
 from .i18n import tr, trc, trn
 from .theme import (CREAM, CREAM_HI, DANGER, FIELD_H, FOREST, INK, MUTED, OLIVE, ORO, ORO_HI, R_CARD,
                     SAGE, SOFT, T_BODY, T_CAPTION, T_LARGE, T_TITLE, css, font, hand_font, mix, ms, px,
                     rgba, serif_font)
 
-OK_GREEN = QColor("#A9CDB2")          # money in: soft salvia, readable on nero
+OK_GREEN = QColor("#A8D5A2")          # money in: soft sage, readable on ink
 ID_ROLE = Qt.UserRole + 7
 DOC_ROLE = Qt.UserRole + 8
 
@@ -41,13 +41,13 @@ T_OVERVIEW, T_BILLS, T_INCOME, T_SCAN = range(4)
 TAB_LABELS = ["Overview", "Bills", "Income", "Scan"]
 
 BILL, INCOME = "bill", "income"
-DIM_GREY = QColor("#857F76")
+DIM_GREY = QColor("#7C867F")
 
-# category colours: one warm, calm family (brass, panna, terracotta, a little salvia);
+# category colours: one calm, green-leaning family (the brand stays monochrome + sage);
 # a category keeps its colour everywhere: table dot, ring slice, legend
-CAT_PALETTE = [QColor(c) for c in ("#CDB07A", "#EFEAE0", "#8DB39A", "#E3A984", "#A7B8C9",
-                                   "#C98B6B", "#D9C7A0", "#7E9C8A", "#C4B6D6", "#B8AC98",
-                                   "#E0C38C", "#9FB7A6")]
+CAT_PALETTE = [QColor(c) for c in ("#86B596", "#E8EDE7", "#4F9C8C", "#D9C7A0", "#B5CF8A",
+                                   "#8DB9C4", "#E3A984", "#5E8466", "#C4B6D6", "#A9B8AE",
+                                   "#CDBB86", "#6FB0A0")]
 
 
 def category_color(mode, cat):
@@ -243,16 +243,16 @@ _SEA_T0 = time.monotonic()
 # (baseline as a share of height, amplitude px, wavelength px, speed, colour, alpha)
 # lively = the welcome screen; calm = behind a space, lower and quieter so tables stay legible
 SEA_LIVELY = [
-    (0.66, 26, 980, 0.16, FOREST, 150),
-    (0.72, 22, 720, -0.22, ORO, 22),
+    (0.66, 26, 980, 0.16, FOREST, 120),
+    (0.72, 22, 720, -0.22, SAGE, 32),
     (0.79, 18, 560, 0.30, CREAM, 12),
-    (0.86, 14, 430, -0.38, OLIVE, 120),
+    (0.86, 14, 430, -0.38, SAGE, 24),
 ]
 SEA_CALM = [
-    (0.80, 18, 1100, 0.07, FOREST, 150),
-    (0.85, 15, 820, -0.10, ORO, 14),
+    (0.80, 18, 1100, 0.07, FOREST, 120),
+    (0.85, 15, 820, -0.10, SAGE, 22),
     (0.90, 12, 640, 0.13, CREAM, 9),
-    (0.95, 10, 480, -0.16, OLIVE, 110),
+    (0.95, 10, 480, -0.16, SAGE, 18),
 ]
 
 
@@ -306,7 +306,7 @@ def paint_sea(p, w, h, t, calm=0.0, strength=1.0, crests=True):
         p.drawPath(path)
         if crests:
             p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(rgba(ORO_HI, 24 * strength), 1.2))
+            p.setPen(QPen(rgba(CREAM, 26 * strength), 1.2))
             p.drawPath(crest)
 
 
@@ -361,7 +361,7 @@ class WaveField(QWidget):
 
 
 class HandwrittenTitle(QWidget):
-    """A line of fine handwriting that writes itself in from left to right, then gets a brass swash."""
+    """A line of fine handwriting that writes itself in from left to right, then gets a sage swash."""
 
     def __init__(self, text, px=76):
         super().__init__()
@@ -397,7 +397,7 @@ class HandwrittenTitle(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(g)
         p.drawPath(path)
-        if 0.02 < self.write < 0.98:                 # a brass nib glinting where the pen is
+        if 0.02 < self.write < 0.98:                 # a sage nib glinting where the pen is
             nib = QPointF(min(x0 + tw, pen_x + fade * 0.4), base - fm.ascent() * 0.35)
             rg = QRadialGradient(nib, 22)
             rg.setColorAt(0, rgba(ORO_HI, 150))
@@ -473,7 +473,7 @@ class ChoiceCard(HoverMixin, QAbstractButton):
         elif self.icon == "personal":                    # person
             p.drawEllipse(QPointF(x, y - 8), 7, 7)
             p.drawArc(QRectF(x - 14, y + 2, 28, 26), 0, 180 * 16)
-        elif self.monogram:                              # language: a Bodoni monogram
+        elif self.monogram:                              # language: a bold monogram
             p.setPen(color)
             p.setFont(serif_font(26))
             p.drawText(QRectF(x - 40, y - 30, 80, 60), Qt.AlignCenter, self.monogram)
@@ -532,7 +532,7 @@ class ChoiceCard(HoverMixin, QAbstractButton):
 
         x = rect.left() + 36
         p.setPen(mix(CREAM, CREAM_HI, h))
-        p.setFont(serif_font(31))
+        p.setFont(serif_font(27))
         p.drawText(QRectF(x, bubble.bottom() + 20, rect.width() - 60, 48),
                    Qt.AlignLeft | Qt.AlignVCenter, self.title)
         p.setFont(font(T_BODY))
@@ -552,8 +552,8 @@ ModeCard = ChoiceCard          # the 1.x name
 
 class WelcomePage(QWidget):
     """Two short steps on a slow sea, each one gesture on one clock:
-      1. Benvenuto: Português or English (first run, or the language pill);
-      2. Welcome to Scontrino: Company or Personal finance.
+      1. Bem-vindo / Welcome: Português or English (first run, or the language pill);
+      2. Welcome to Synvox: Company or Personal finance.
     Keys 1 / 2 choose, arrows + Enter work too."""
     chosen = Signal(str)          # mode
     language = Signal(str)        # "pt" | "en"
@@ -570,7 +570,7 @@ class WelcomePage(QWidget):
         lay.setSpacing(4)
         lay.addStretch(1)
 
-        self.hello = HandwrittenTitle("", 80)
+        self.hello = HandwrittenTitle("", 76)
         lay.addWidget(self.hello)
         self.q = QLabel("")
         self.q.setFont(serif_font(T_LARGE - 4))
@@ -661,16 +661,16 @@ class WelcomePage(QWidget):
         for key, c in self.cards.items():
             c.setVisible((key in ("pt", "en")) == lang)
         if lang:
-            self.hello.set_text("Benvenuto")
+            self.hello.set_text("Bem-vindo  ·  Welcome")
             self.q.setText("Escolha seu idioma  ·  Choose your language")
-            self.sub.setText("Scontrino lê notas, contas e boletos, e cuida do seu saldo.  ·  "
-                             "Scontrino reads invoices, bills and boletos, and keeps your balance.")
+            self.sub.setText("O Synvox lê notas, contas e boletos, e cuida do seu saldo.  ·  "
+                             "Synvox reads invoices, bills and boletos, and keeps your balance.")
             self.btn_lang.hide()
             self.last.setText("1 · Português     2 · English")
             cur = self.cards[i18n.lang()]
             cur.setFocus(Qt.ShortcutFocusReason)
         else:
-            self.hello.set_text(tr("Welcome to Scontrino"))
+            self.hello.set_text(tr("Welcome to Synvox"))
             self.q.setText(tr("What are we managing today?"))
             self.sub.setText(tr("Each space keeps its own bills, income and balance. You can switch any time."))
             self.btn_lang.show()
@@ -1299,7 +1299,7 @@ class EntrySheet(SidePanel):
 
 def pick_category(page, kind):
     """Category menu under a page's Category button; moves the selected rows. What you choose
-    is what Scontrino learns: the next entry with the same name lands in the same category."""
+    is what Synvox learns: the next entry with the same name lands in the same category."""
     ids = selected_ids(page.table)
     if not ids:
         return
@@ -1494,7 +1494,7 @@ class BillsPage(QWidget):
             if paid and self.stamp is not None:
                 total = sum(b.amount for b in self.ledger.bills() if b.id in ids)
                 c = self.list_card.mapTo(self.window(), self.list_card.rect().center())
-                self.stamp.slam("PAGATO", tr("Paid") + f" · {money(total)}", SAGE, c)
+                self.stamp.slam(tr("PAID"), money(total), SAGE, c)
         self.refresh()
         self.changed.emit()
 

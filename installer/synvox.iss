@@ -1,19 +1,18 @@
-; Inno Setup 6.3+ script: Windows installer for Scontrino.
-; Normally run by build_installer.ps1, which passes the version from src\scontrino\__init__.py:
-;     iscc /DAppVersion=1.4.0 installer\scontrino.iss
-; Needs the PyInstaller output in dist\Scontrino and the art from scripts\make_assets.py.
+; Inno Setup 6.3+ script: Windows installer for Synvox Invoice Extractor.
+; Normally run by build_installer.ps1, which passes the version from src\synvox_invoice\__init__.py:
+;     iscc /DAppVersion=1.4.0 installer\synvox.iss
+; Needs the PyInstaller output in dist\SynvoxInvoiceExtractor and the art from scripts\make_assets.py.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
-#define AppName      "Scontrino"
-#define AppPublisher "Scontrino"
-#define AppURL       "https://github.com/lipezwx/Scontrino"
-#define AppExe       "Scontrino.exe"
+#define AppName      "Synvox Invoice Extractor"
+#define AppPublisher "Synvox"
+#define AppURL       "https://github.com/lipezwx/synvox"
+#define AppExe       "SynvoxInvoiceExtractor.exe"
 
 [Setup]
-; keep this AppId forever: it is how a new version finds and upgrades the old one.
-; (Same id as Synvox: installing Scontrino 2.x replaces a Synvox 1.x install in place.)
+; keep this AppId forever: it is how a new version finds and upgrades the old one
 AppId={{6F0D2C7A-5B1E-4C39-9A6E-2D8B7A41C5F3}
 AppName={#AppName}
 AppVersion={#AppVersion}
@@ -29,11 +28,11 @@ VersionInfoDescription={#AppName} Setup
 ; per-user install by default (no admin prompt); "Install for all users" stays available
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
-DefaultDirName={autopf}\Scontrino
-DefaultGroupName=Scontrino
+DefaultDirName={autopf}\Synvox\InvoiceExtractor
+DefaultGroupName=Synvox
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
-UsePreviousAppDir=no        ; Synvox lived in another folder: move to the new one
+UsePreviousAppDir=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -44,13 +43,13 @@ WizardSizePercent=110
 WizardImageFile=art\wizard_large_1x.bmp,art\wizard_large_2x.bmp
 WizardSmallImageFile=art\wizard_small_1x.bmp,art\wizard_small_2x.bmp
 WizardImageStretch=no
-SetupIconFile=..\src\scontrino\assets\scontrino_icon.ico
+SetupIconFile=..\src\synvox_invoice\assets\synvox_icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 
 ; output
 OutputDir=Output
-OutputBaseFilename=Scontrino-Setup-{#AppVersion}
+OutputBaseFilename=Synvox-Invoice-Extractor-Setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
@@ -58,15 +57,15 @@ LZMAUseSeparateProcess=yes
 ; upgrades: close a running copy, then restart it afterwards
 CloseApplications=yes
 RestartApplications=yes
-SetupMutex=ScontrinoSetup
+SetupMutex=SynvoxInvoiceExtractorSetup
 
 [Languages]
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-english.DeleteData=Also delete your Scontrino data (bills, income, settings and logs)?%n%nChoose No to keep it for a future install.
-brazilianportuguese.DeleteData=Apagar também os seus dados do Scontrino (contas, receitas, configurações e logs)?%n%nEscolha Não para mantê-los para uma instalação futura.
+english.DeleteData=Also delete your Synvox data (bills, income, settings and logs)?%n%nChoose No to keep it for a future install.
+brazilianportuguese.DeleteData=Apagar também os seus dados do Synvox (contas, receitas, configurações e logs)?%n%nEscolha Não para mantê-los para uma instalação futura.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -74,14 +73,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [InstallDelete]
 ; a stale bundle from an older version must not mix with the new one
 Type: filesandordirs; Name: "{app}\_internal"
-; the app was called Synvox before 2.0: take its old files and shortcuts away
-Type: filesandordirs; Name: "{autopf}\Synvox\InvoiceExtractor"
-Type: files; Name: "{autoprograms}\Synvox Invoice Extractor.lnk"
-Type: files; Name: "{autodesktop}\Synvox Invoice Extractor.lnk"
-Type: filesandordirs; Name: "{autoprograms}\Synvox"
 
 [Files]
-Source: "..\dist\Scontrino\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\SynvoxInvoiceExtractor\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
@@ -102,7 +96,7 @@ var
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    DataDir := ExpandConstant('{localappdata}\Scontrino');
+    DataDir := ExpandConstant('{localappdata}\Synvox\InvoiceExtractor');
     if DirExists(DataDir) and not UninstallSilent then
       if MsgBox(CustomMessage('DeleteData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
         DelTree(DataDir, True, True, True);

@@ -23,7 +23,7 @@ How a page is read (see docs/AI-OCR-RESEARCH.md):
      CNPJ) and against arithmetic (installments, totals);
   4. a short second call re-reads only the fields still in doubt, if any.
 
-Settings live in ai_settings.json in the user data folder. SCONTRINO_AI_KEY overrides the saved key.
+Settings live in ai_settings.json in the user data folder. SYNVOX_AI_KEY overrides the saved key.
 """
 import base64
 import io
@@ -122,7 +122,7 @@ class AiSettings:
     # ---- resolved values ----
     @property
     def api_key(self):
-        return os.environ.get("SCONTRINO_AI_KEY") or os.environ.get("SYNVOX_AI_KEY") or self.api_keys.get(self.provider, "")
+        return os.environ.get("SYNVOX_AI_KEY") or self.api_keys.get(self.provider, "")
 
     @property
     def url(self):
@@ -155,8 +155,8 @@ def _request(settings, route, payload=None, timeout=TIMEOUT):
     if settings.api_key:
         headers["Authorization"] = f"Bearer {settings.api_key}"
     if settings.provider == "openrouter":
-        headers["HTTP-Referer"] = "https://github.com/lipezwx/Scontrino"
-        headers["X-Title"] = "Scontrino"
+        headers["HTTP-Referer"] = "https://github.com/lipezwx/SynvoX"
+        headers["X-Title"] = "Synvox Invoice Extractor"
     data = json.dumps(payload).encode() if payload is not None else None
     req = urllib.request.Request(settings.url + route, data=data, headers=headers,
                                  method="POST" if data else "GET")
