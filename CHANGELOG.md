@@ -1,14 +1,12 @@
 # Changelog
 
-## 2.0.0 (2026-12-11) · Synvox is now Scontrino
+## 2.0.0 (2026-12-11)
 
-**New name, new face.** *Scontrino* (Italian for a till receipt) replaces Synvox. The logo is a brass
-coin, seen a little from above so its milled edge shows, with an embossed cifrão: the S of R$ with its
-two strokes. Money first, with the Italian only in the name. Palette: Nero, Panna and Oro (brass), with Salvia kept for money in and Rosso for problems; much less
-green than 1.x. Bodoni Moda for titles, Great Vibes (a fine hand) for greetings and headings.
+Same Synvox name and look (Ink, Mist and Sage, the two-arc S, Caveat). A short-lived "Scontrino" rebrand
+on `main` was rolled back before any release; everything it added to how the app works stays.
 
 **Bilingual.** Português (Brasil) and English for the whole app, the daily summary and the exported report.
-The first start opens on *Benvenuto* and asks for the language; change it later from the welcome screen or
+The first start opens on *Bem-vindo · Welcome* and asks for the language; change it later from the welcome screen or
 Settings. Stored categories stay language-neutral, so a book opens in either language.
 
 **A reader you can trust**
@@ -40,16 +38,18 @@ Settings. Stored categories stay language-neutral, so a book opens in either lan
   on opening a space: the Overview headline already says it.
 - Scan shows *Details* / *Remove* / *Clear all* only when they apply. Red = missing, amber = unsure.
 
-**Motion everywhere** (all of it off with **Settings → Reduce motion**): a logo coin that spins in and flips on hover, self-writing title
-with a brass nib, cards that rise with overshoot and tilt toward the cursor, golden bokeh on the welcome
-screen, gliding tab pills, pages whose cards rise in sequence, count-up money, a receipt printing while a file
-is read, marching-ants border while dragging, PAGATO / REGISTRATO rubber stamps, sliding toasts, a sheen
-sweep on primary buttons, springy switches, a brass flash on new rows.
+**Motion everywhere**, in the Synvox colours (all of it off with **Settings → Reduce motion**): the logo's S
+draws itself in one stroke, the welcome title writes itself with a sage nib, cards rise with overshoot and
+tilt toward the cursor, soft sage bokeh on the welcome screen, gliding tab pills, pages whose cards rise in
+sequence, count-up money, a receipt printing while a file is read, marching-ants border while dragging,
+**PAID / ADDED** stamps (PAGO / LANÇADO in Portuguese), sliding toasts, a sheen sweep on primary buttons,
+springy switches, a sage flash on new rows.
 
-**Upgrading from Synvox:** books, settings, learned categories and logs are copied once from the old
-`Synvox/InvoiceExtractor` data folder. The Windows installer replaces the Synvox install (same AppId) and
-removes its shortcuts; the `.deb` replaces the `synvox-invoice-extractor` package. Environment variables are
-now `SCONTRINO_*` (`SYNVOX_AI_KEY` still works).
+**Upgrading:** same data folder, installer ids and package names as 1.x, so 2.0 installs over 1.6 and keeps
+every book and setting. New dependency: `zxing-cpp` (bundled in the installers).
+
+**Builds:** the installer builds no longer need cairo to regenerate the logo (they failed on every system
+while the rebrand was on `main`).
 
 ## 1.6.0 (2026-12-07)
 

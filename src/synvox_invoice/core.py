@@ -1,5 +1,5 @@
 """
-scontrino.core
+synvox_invoice.core
 Extraction of invoice data from PDF text + export to the fixed XLSX model.
 No GUI code here, so it can be tested or reused from scripts.
 """
@@ -178,11 +178,11 @@ def read_pdf_text(path, max_pages=6):
 MONEY = r"(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})"
 DATE = r"(\d{2})[/.\-](\d{2})[/.\-](\d{4})"
 def _default_user():
-    """Who is shown in LANÇADO POR: SCONTRINO_USER env var, else the OS user name."""
+    """Who is shown in LANÇADO POR: SYNVOX_USER env var, else the OS user name."""
     try:
-        return os.environ.get("SCONTRINO_USER") or getpass.getuser()
+        return os.environ.get("SYNVOX_USER") or getpass.getuser()
     except Exception:
-        return "Scontrino"
+        return "Synvox"
 
 
 DEFAULT_LANCADO_POR = _default_user()
@@ -805,13 +805,13 @@ def export_xlsx(rows, path):
     else:
         wb = Workbook()
         ws = wb.active
-        ws.title = "Scontrino Invoices"
+        ws.title = "Synvox Invoices"
 
     if ws.cell(1, 1).value is None:
         for c, h in enumerate(HEADERS, 1):
             cell = ws.cell(1, c, h)
-            cell.font = Font(bold=True, color="EFEAE0")
-            cell.fill = PatternFill("solid", fgColor="0E0D0C")
+            cell.font = Font(bold=True, color="F6EECA")
+            cell.fill = PatternFill("solid", fgColor="0D1311")
             cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             cell.border = border
             ws.column_dimensions[cell.column_letter].width = COL_WIDTHS[c - 1]

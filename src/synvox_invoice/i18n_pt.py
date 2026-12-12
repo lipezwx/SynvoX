@@ -2,7 +2,7 @@
 
 PT = {
     # ---- welcome ----
-    "Welcome to Scontrino": "Bem-vindo ao Scontrino",
+    "Welcome to Synvox": "Bem-vindo ao Synvox",
     "What are we managing today?": "O que vamos organizar hoje?",
     "Each space keeps its own bills, income and balance. You can switch any time.":
         "Cada espaço tem suas próprias contas, receitas e saldo. Dá para trocar quando quiser.",
@@ -26,7 +26,7 @@ PT = {
     "Good afternoon": "Boa tarde",
     "Good evening": "Boa noite",
     "Switch space": "Trocar de espaço",
-    "Scontrino {v} · home": "Scontrino {v} · início",
+    "Synvox {v} · home": "Synvox {v} · início",
     "Settings (Ctrl+,)": "Configurações (Ctrl+,)",
     "Minimize": "Minimizar",
     "Close": "Fechar",
@@ -307,6 +307,8 @@ PT = {
     "Overdue": "Vencida",
     "Due soon": "Vencendo",
     "Paid": "Paga",
+    "PAID": "PAGO",
+    "ADDED": "LANÇADO",
     "Open": "Em aberto",
     "All": "Todas",
     "filter|Overdue": "Vencidas",

@@ -7,10 +7,10 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from scontrino import i18n  # noqa: E402
-from scontrino.i18n_pt import PT  # noqa: E402
+from synvox_invoice import i18n  # noqa: E402
+from synvox_invoice.i18n_pt import PT  # noqa: E402
 
-SRC = os.path.join(os.path.dirname(__file__), "..", "src", "scontrino")
+SRC = os.path.join(os.path.dirname(__file__), "..", "src", "synvox_invoice")
 
 
 def literal_keys():

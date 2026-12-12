@@ -6,5 +6,5 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 
 def pytest_configure(config):
-    from scontrino import i18n
+    from synvox_invoice import i18n
     i18n.set_lang("en", persist=False)

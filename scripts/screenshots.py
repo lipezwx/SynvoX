@@ -18,8 +18,8 @@ from PySide6.QtCore import QPoint, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from scontrino import core, docintel, i18n  # noqa: E402
-from scontrino.theme import font  # noqa: E402
+from synvox_invoice import core, docintel, i18n  # noqa: E402
+from synvox_invoice.theme import font  # noqa: E402
 
 LANG = sys.argv[1] if len(sys.argv) > 1 else "pt"
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "docs")
@@ -92,9 +92,9 @@ def demo_scan(app):
 def main():
     qapp = QApplication(sys.argv)
     qapp.setFont(font(15))
-    from scontrino import finance
-    from scontrino.app import App
-    from scontrino import finance_ui as fui
+    from synvox_invoice import finance
+    from synvox_invoice.app import App
+    from synvox_invoice import finance_ui as fui
 
     i18n.set_lang(LANG, persist=False)
     if LANG != "first":

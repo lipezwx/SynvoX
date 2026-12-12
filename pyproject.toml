@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "scontrino"
+name = "synvox-invoice-extractor"
 version = "2.0.0"
-description = "Scontrino: reads invoices, bills and boletos with AI, barcodes and OCR; keeps company or personal bills, income and balance; exports XLSX. Português (BR) and English."
+description = "Synvox: read invoice PDFs with AI, barcodes and OCR; keep company or personal bills, income and balance; export to XLSX. Português (BR) and English."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -15,16 +15,15 @@ dependencies = ["PySide6>=6.7", "pypdf>=4.0", "openpyxl>=3.1", "pillow>=10.0",
 [project.optional-dependencies]
 pymupdf = ["PyMuPDF>=1.24"]
 dev = ["pytest>=8.0", "pyinstaller>=6.6"]
-assets = ["cairocffi>=1.6", "fonttools>=4.50"]
 
 [project.gui-scripts]
-scontrino = "scontrino.__main__:main"
+synvox-invoice = "synvox_invoice.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-scontrino = ["assets/*"]
+synvox_invoice = ["assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

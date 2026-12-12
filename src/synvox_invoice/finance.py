@@ -1,5 +1,5 @@
 """
-scontrino.finance
+synvox_invoice.finance
 A small local ledger: bills to pay (fed by the invoice scanner), income received, and the
 running balance. One SQLite book per mode ("company" or "personal"), so the two never mix.
 No GUI code here, so it can be tested or reused from scripts.
@@ -543,13 +543,13 @@ class Ledger:
         return [(f"{mm:02d}/{yy}", inc[(yy, mm)], out[(yy, mm)]) for yy, mm in keys]
 
     # ---------- export ----------
-    def export_xlsx(self, path, title="Scontrino"):
+    def export_xlsx(self, path, title="Synvox"):
         """Bills, Income and Summary sheets in one workbook (overwrites)."""
         from openpyxl import Workbook
         from openpyxl.styles import Alignment, Font, PatternFill
 
-        head_font = Font(bold=True, color="EFEAE0")
-        head_fill = PatternFill("solid", fgColor="0E0D0C")
+        head_font = Font(bold=True, color="F6EECA")
+        head_fill = PatternFill("solid", fgColor="0D1311")
 
         def sheet(ws, headers, rows, widths, money_cols=(), date_cols=()):
             ws.append(headers)

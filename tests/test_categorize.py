@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from scontrino import categorize, finance
+from synvox_invoice import categorize, finance
 
 BILL, INCOME = categorize.BILL, categorize.INCOME
 

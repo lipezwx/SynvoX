@@ -1,6 +1,6 @@
 # Reading Brazilian invoices better: AI + OCR research (December 2026)
 
-This note is the research behind Scontrino 2.0's reader: what is accurate today, what is free, and which
+This note is the research behind Synvox 2.0's reader: what is accurate today, what is free, and which
 techniques make a vision model's answer trustworthy enough to pay a bill from. Sources are linked inline.
 
 ## The short version
@@ -23,7 +23,7 @@ techniques make a vision model's answer trustworthy enough to pay a bill from. S
 
 ## 1. Models: what reads documents best, and what is free
 
-| Option | What it is | Cost | Fit for Scontrino |
+| Option | What it is | Cost | Fit for Synvox |
 |---|---|---|---|
 | **GLM-OCR** (Z.ai, 0.9B) | Document OCR + key-information extraction into a JSON schema | Free, local (Ollama, vLLM, SGLang) | Best local default for modest PCs |
 | **PaddleOCR-VL-1.5 / 1.6** (0.9B) | State of the art on OmniDocBench; strong on skewed, real-world photos | Free, local (vLLM / PaddleOCR) | Strong alternative behind an OpenAI-compatible server |
@@ -44,7 +44,7 @@ Evidence:
 - OpenRouter's free list on 8 December 2026 had no Qwen model at all
   ([AtomicAgent](https://atomicagent.io/blog/openrouter-free-models/)); the free vision ids today include
   `nvidia/nemotron-3.5-super-vl:free` and `google/gemma-4-31b-it:free`
-  ([CostGoat, 10 Dec 2026](https://costgoat.com/pricing/openrouter-free-models)). Synvox 1.x defaulted to
+  ([CostGoat, 10 Dec 2026](https://costgoat.com/pricing/openrouter-free-models)). Synvox 1.6 defaulted to
   `qwen2.5-vl…:free` ids that no longer exist; 2.0 migrates saved settings off them.
 
 ## 2. Making the model's answer trustworthy
@@ -53,17 +53,17 @@ Evidence:
 with vision models too ([Ollama docs](https://docs.ollama.com/capabilities/structured-outputs)). NVIDIA NIM
 for VLMs accepts `response_format` with `json_schema`
 ([NIM docs](https://docs.nvidia.com/nim/vision-language-models/1.2.0/structured-generation.html)). Servers
-differ, so Scontrino tries a strict schema, then plain JSON mode, then no format.
+differ, so Synvox tries a strict schema, then plain JSON mode, then no format.
 
 **Per-field confidence.** Recent work derives a confidence for each extracted field from the model's token
 probabilities and routes fields to auto-accept or human review
 ([Could This BE Any More Wrong?](https://arxiv.org/html/2611.30119v1)). Free endpoints rarely expose
-log-probabilities, so Scontrino asks the model for a 0–1 confidence and the exact printed text
+log-probabilities, so Synvox asks the model for a 0–1 confidence and the exact printed text
 (*evidence*) for the money, date and number fields, then corrects that confidence with checks it can run
 itself. A public extraction harness uses the same idea with an explicit "not present / unreadable" status,
 so the model can abstain instead of guessing ([document-extraction](https://github.com/nandes007/document-extraction)).
 
-**A second look, only where needed.** Re-reading every field doubles the cost. Scontrino re-asks only for
+**A second look, only where needed.** Re-reading every field doubles the cost. Synvox re-asks only for
 fields that are still under 0.6 after the checks and are not backed by a check digit. If both readings
 agree the field goes to 0.9; if not, the newer value is shown in amber for a person to confirm.
 
@@ -92,7 +92,7 @@ mandatory on NF-e with test rates of 0.1% and 0.9%
 ([Contábeis](https://www.contabeis.com.br/noticias/74556/reforma-tributaria-novas-regras-para-df-e-e-ibs-cbs-em-vigor/)),
 and NT 2026.010 adds a "Total do IBS/CBS/IS" block to the DANFE
 ([Inventti](https://inventti.com.br/?p=25143)). Services moved to a national NFS-e layout with a standard
-DANFSe that shows ISSQN, IBS and CBS ([Inventti](https://inventti.com.br/?p=24494)). Scontrino's schema now
+DANFSe that shows ISSQN, IBS and CBS ([Inventti](https://inventti.com.br/?p=24494)). Synvox's schema now
 reads, besides the accounts-payable columns:
 
 - issuer and buyer (name, CNPJ/CPF), nature of the operation;
@@ -103,7 +103,7 @@ reads, besides the accounts-payable columns:
 - payment: method, bank, typed line, PIX code; and the main items;
 - a suggested category, mapped to the book's categories when your own history has no answer.
 
-## 5. What Scontrino 2.0 does with all this
+## 5. What Synvox 2.0 does with all this
 
 | Step | Where |
 |---|---|
