@@ -6,7 +6,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from synvox_invoice import core, finance  # noqa: E402
+from scontrino import core, finance  # noqa: E402
 
 TODAY = date(2026, 12, 10)
 

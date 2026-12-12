@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from synvox_invoice import core, ocr  # noqa: E402
+from scontrino import core, ocr  # noqa: E402
 from test_core import make_key  # noqa: E402
 
 PIL = pytest.importorskip("PIL")
@@ -50,8 +50,8 @@ def _engines():
 
 @pytest.fixture(autouse=True)
 def _fresh_engine(monkeypatch):
-    monkeypatch.delenv("SYNVOX_OCR_ENGINE", raising=False)
-    monkeypatch.delenv("SYNVOX_OCR", raising=False)
+    monkeypatch.delenv("SCONTRINO_OCR_ENGINE", raising=False)
+    monkeypatch.delenv("SCONTRINO_OCR", raising=False)
     ocr.reset_engine()
     yield
     ocr.reset_engine()
@@ -81,7 +81,7 @@ def test_repair_key_fixes_single_misread_digit_and_refuses_ambiguity():
 
 
 def test_ocr_can_be_disabled(monkeypatch, scanned_pdf):
-    monkeypatch.setenv("SYNVOX_OCR", "0")
+    monkeypatch.setenv("SCONTRINO_OCR", "0")
     with pytest.raises(ValueError, match="OCR"):
         core.extract_invoice(scanned_pdf)
 
@@ -97,7 +97,7 @@ def test_scanned_pdf_end_to_end(engine, scanned_pdf, monkeypatch):
     if engine not in _engines():
         pytest.skip(f"{engine} not installed")
     pytest.importorskip("pypdfium2")
-    monkeypatch.setenv("SYNVOX_OCR_ENGINE", engine)
+    monkeypatch.setenv("SCONTRINO_OCR_ENGINE", engine)
     ocr.reset_engine()
 
     started = []

@@ -1,10 +1,10 @@
 @echo off
 setlocal
-title Build Synvox installer
+title Build Scontrino installer
 cd /d "%~dp0"
 
 echo ==================================================
-echo   Synvox Invoice Extractor - one-click installer build
+echo   Scontrino - one-click installer build
 echo ==================================================
 echo.
 

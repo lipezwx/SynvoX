@@ -5,6 +5,8 @@ pillow>=10.0
 # OCR (scanned / image-only PDFs): page rendering + an offline engine
 pypdfium2>=4.30
 rapidocr-onnxruntime>=1.3
+# barcodes and QR codes on the page (boleto, DANFE access key, PIX): exact values, checked by DV
+zxing-cpp>=2.2
 # optional, better PDF text layout:
 # PyMuPDF>=1.24
 # optional, best accuracy on Portuguese accents: install Tesseract + the "por" language pack

@@ -1,251 +1,200 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" alt="Synvox app icon">
+  <img src="docs/icon.png" width="128" alt="Scontrino app icon: a brass coin with an embossed cifrão">
 </p>
 
-<h1 align="center">Synvox Invoice Extractor</h1>
+<h1 align="center">Scontrino</h1>
 
 <p align="center">
-  Drop invoice PDFs, review what was read, export to a fixed Excel model.<br>
-  A desktop app for accounts-payable teams. Reads Brazilian NF-e, CT-e, NFS-e and freight "fatura" PDFs.
+  <i>Scontrino</i> is Italian for a till receipt.<br>
+  Drop invoices, bills and boletos; an AI model reads them, check digits prove them,<br>
+  and your bills, income and balance keep themselves. Company or personal, in Português or English.
 </p>
 
-<p align="center"><a href="https://github.com/lipezwx/SynvoX/releases/latest"><b>⬇️ Download for Windows</b></a> · v1.5.0 · Free · Open source · No account · Works offline</p>
+<p align="center"><a href="https://github.com/lipezwx/Scontrino/releases/latest"><b>⬇️ Download</b></a> · v2.0.0 · Windows · macOS · Linux · Free · Open source · No account · Works offline</p>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Synvox Invoice Extractor" width="860">
+  <img src="docs/welcome.png" alt="Scontrino welcome screen: handwritten Bem-vindo ao Scontrino, Company or Personal" width="860">
 </p>
+
+> **2.0: Synvox is now Scontrino.** New name and identity, a bilingual welcome (Português (Brasil) or
+> English), a reader that checks the AI against barcodes and check digits, taxes and installments read from
+> every document, and a lot more motion. Your Synvox books and settings move over on the first start.
+> See the [changelog](CHANGELOG.md) and the [AI + OCR research](docs/AI-OCR-RESEARCH.md) behind the reader.
+
+<p align="center">
+  <img src="docs/welcome-language.png" alt="First run: Benvenuto, choose Português or English" width="420">
+  <img src="docs/overview.png" alt="Overview: today in words, balance, safe to spend per day, where the month goes" width="420">
+</p>
+<p align="center">
+  <img src="docs/scan.png" alt="Scan: drop zone, reader chip, review table with amber cells for unsure values" width="420">
+  <img src="docs/details.png" alt="Document details: checks, issuer and buyer, taxes including IBS and CBS, installments" width="420">
+</p>
+<p align="center">
+  <img src="docs/paid-stamp.png" alt="Marking a bill paid: a PAGATO rubber stamp" width="420">
+  <img src="docs/settings.png" alt="Settings: AI reader, local OCR, language and reduce motion" width="420">
+</p>
+
+English screenshots are in [docs/en](docs/en).
+
+## Em português
+
+O Scontrino lê notas fiscais (NF-e, NFS-e, CT-e), faturas, boletos e contas de consumo em PDF, confere os
+valores pelos códigos de barras e dígitos verificadores, e lança tudo em **contas a pagar**, com **receitas**,
+**saldo** e uma previsão do fim do mês. Há dois espaços, **Empresa** e **Pessoal**, cada um com seus livros.
+Na primeira vez ele pergunta o idioma; dá para trocar depois no rodapé da tela inicial ou em *Configurações*.
 
 ## What it does
 
-> **New in 1.5.0:** a handwritten welcome on a slow animated sea, a simpler layout (one main button per screen,
-> always top right), and **＋ New** to type bills and income by hand in Personal finance. Company books stay
-> document-only. See the [changelog](CHANGELOG.md).
->
-> **Since 1.3.0: Synvox is a finance manager.** Pick **Company** or **Personal** on the welcome screen, scan
-> invoices straight into your **bills**, log your **income**, and see your **balance** and an end-of-month forecast.
-> The invoice extractor you know is still there, in the *Scan* tab. See the [changelog](CHANGELOG.md).
+### Two spaces, one app
 
-<p align="center">
-  <img src="docs/welcome.png" alt="Welcome screen: handwritten greeting over animated waves, Company or Personal" width="420">
-  <img src="docs/overview.png" alt="Overview: balance, month, bills to pay, forecast" width="420">
-</p>
-<p align="center">
-  <img src="docs/new-entry.png" alt="New entry sheet: type a bill or an income by hand" width="420">
-  <img src="docs/bills.png" alt="Bills with filter pills and counts" width="420">
-</p>
-
-### Company or personal
-
-Each space has its own book (bills, income, starting balance), stored locally in SQLite. Nothing leaves your
-computer. *Switch space* in the top bar goes back to the welcome screen; Synvox remembers the last one you used.
+Pick **Company** or **Personal** on the welcome screen (keys `1` / `2`). Each space has its own book (bills,
+income, starting balance) in a local SQLite file; nothing leaves your computer unless you turn on a cloud AI.
+Click the space name (or the logo) to switch.
 
 | Tab | What it does |
 |---|---|
-| **Overview** | **Today**, in plain words: a headline for the day, what's overdue or due this week, this month in/out, money still expected and where the month should end, next to your **balance** and what you can **safely spend per day** until the month ends. **Where it goes**: a ring of this month's bills by category (hover a slice or a legend row). **Coming up**: the next bills with "In 3 days" / "2 days late". Starting balance and **Export report XLSX** sit in one quiet line at the bottom. |
-| **Bills** | What you owe, with status: *Overdue*, *Due soon* (7 days), *Open*, *Paid*. Filter pills show a count each; a *When* column says it in words (*Today*, *In 3 days*, *2 days late*, *Paid 03/12*). Select a bill and only the actions that apply appear (*Mark paid*, *Mark unpaid*, *Category ▾*, *Open document*, *Delete*). Double-click switches paid / unpaid. |
-| **Income** | What came in. Turn on *Repeats every month* for salary and other regular income so it counts toward the forecast. |
-| **Scan** | The invoice extractor: drop PDFs, review the table, then **Add to bills** (pick a category) or, in Company mode, **Export XLSX** to the *Contas a Pagar* model. The same bill scanned twice (supplier + number + amount) is skipped. |
+| **Overview** | **Today**, in plain words (overdue, due this week, this month in and out, where the month should end) next to your **balance** and what you can **safely spend per day**; both count up like a till. **Where it goes**: this month's bills by category in a ring. **Coming up**: the next bills. |
+| **Bills** | What you owe: *Overdue*, *Due soon*, *Open*, *Paid*, with counts on the filter pills. *Mark paid* lands a **PAGATO** stamp. |
+| **Income** | What came in. *Repeats every month* feeds the forecast. |
+| **Scan** | Drop PDFs, review, then **Add to bills** (installments become one bill each) or, in Company mode, **Export XLSX** to the *Contas a Pagar* model. |
 
-#### Adding entries: Personal vs Company
+Personal books take entries typed by hand (**＋ New**); company books only take what has a document.
 
-| | Personal | Company |
-|---|---|---|
-| Bills | **＋ New bill** (typed by hand) or Scan | Scan only: the PDF is the document |
-| Income | **＋ New income** (typed by hand) | **＋ Income with document**: the receipt or invoice must be attached, and *Open document* brings it back later |
+### The reader
 
-The **New entry** sheet asks for the amount first, then who / where from, the date and a category. Dates are
-forgiving: `15` means the 15th of this month, `15/01` January 15, and *Today*, *In 7 days* or *Yesterday* are one
-click. A sentence at the bottom says what will happen before you press *Add* (for example
-"Enel · R$ 212,40 goes in Bills as Due soon, due 09/12/2026").
+Every PDF goes through the same steps (details in [docs/AI-OCR-RESEARCH.md](docs/AI-OCR-RESEARCH.md)):
 
-#### Smart categories
+1. **Read.** A vision AI model reads the page images (first page sharper) plus the text layer, answering in a
+   fixed JSON schema with a confidence per field. Without AI, rules + local OCR read it.
+2. **Prove.** Barcodes and QR codes on the page are decoded (boleto, DANFE access key, NFC-e, PIX), and typed
+   lines, keys, PIX codes and CNPJs in the text are validated by their check digits. Anything proven
+   overrules the reading: a boleto barcode fixes the amount and due date, an access key fixes the number and
+   issuer CNPJ. The boleto due-date factor reset of 22/02/2025 is handled.
+3. **Check.** Installments must add up to the total, item totals to the invoice total, the due date can't come
+   before the issue date.
+4. **Second look.** Fields still in doubt get one short, focused re-read. Agreeing readings are accepted; if
+   they differ, the cell turns **amber** for you to confirm. Missing required cells are **red**.
+5. **Details.** Double-click the file name: checks passed and failed, issuer and buyer, totals and taxes
+   (ICMS, IPI, PIS, COFINS, ISS, **IBS, CBS**, Imposto Seletivo, withholdings, approximate taxes),
+   installments, how to pay (typed line, PIX, access key; one click copies) and the main items.
 
-Synvox files bills and income for you, in two layers:
+### AI providers
 
-1. **What you did before.** Move an entry with *Category ▾* and the next entry with the same name lands there
-   too (names match without accents or case: *ENEL Distribuição* = *enel distribuicao*).
-2. **Built-in rules** for Brazilian names: Enel, Sabesp, Vivo → *Utilities*; iFood → *Dining*; Netflix,
-   Spotify → *Subscriptions*; USF, faculdade → *Education*; Unimed, Drogasil → *Health*; aluguel,
-   condomínio → *Housing*; salário → *Salary*; CDB, dividendos → *Investments*. Company books: CT-e,
-   transportadora → *Freight*; DARF, ICMS, DAS → *Taxes*; folha, FGTS → *Payroll*…
+Open **Settings** (⚙, `Ctrl+,`, or the *Reader* chip).
 
-The New entry sheet picks the category as you type the name (*✦ auto*), until you choose one yourself. Scan's
-**Auto category** does the same for each scanned bill. Entries already sitting in *Other* get a one-click
-**✦ Sort from Other** on Overview.
+| Provider | Default model | Cost | Setup |
+|---|---|---|---|
+| **NVIDIA NIM** | `nvidia/nemotron-3.5-super-vl-120b-a12b` | free key | [build.nvidia.com](https://build.nvidia.com) → *Get API Key* |
+| **OpenRouter** | `nvidia/nemotron-3.5-super-vl:free`, `google/gemma-4-31b-it:free` | free, rate limited | [openrouter.ai](https://openrouter.ai) → *Keys* |
+| **Ollama** | `glm-ocr` (0.9B document model), `qwen3-vl:8b` | free, offline, private | `ollama pull glm-ocr` |
+| **Custom** | any | — | any OpenAI-compatible `/v1` server (LM Studio, vLLM…) |
 
-#### Learn it once
+Free model lists change often: the model box is editable and ↻ asks the server what it offers today.
+With a cloud provider the page images are sent to it; use Ollama to keep everything local. The key is
+saved in `ai_settings.json` in your data folder; set `SCONTRINO_AI_KEY` instead if you prefer.
 
-- One main button per screen, always top right next to the tabs. Its label follows the tab.
-- Actions appear only when they apply to what is selected.
-- Nothing is deleted on one click: *Delete* turns terracotta and asks for a second click.
-- Empty lists say what to do next.
-- Keyboard: `1` / `2` pick a space on the welcome screen, `Ctrl+1…4` switch tabs, `Ctrl+N` opens New entry,
-  `Enter` saves it, `Esc` closes any panel, `Del` deletes the selection.
+### Local OCR
 
-### The invoice scanner
+Scanned PDFs are read offline with **Tesseract** (Portuguese model, if installed) or the bundled
+**RapidOCR**. Look-alike characters in numbers are fixed and a single misread digit in an access key is
+repaired by its check digit. Turn it off in Settings.
 
-1. **Drop PDFs** (one or many) onto the window, or click to browse. Text PDFs and scanned images both work.
-2. **Extraction** reads each PDF (with **OCR** when it has no text layer) and fills the 13 columns of the *Contas a Pagar* model.
-3. **Review** in an editable table (double-click a cell to edit, `Del` removes the selected rows). Required cells left empty are highlighted in red so nothing slips through.
-4. **Export XLSX**. If the target file already exists, new rows are appended below the last filled row.
-
-### What gets extracted
-
-| Column | How it is found |
+| Variable | Effect |
 |---|---|
-| FATURA / NF | 44-digit access key (validated with the mod-11 check digit), else label patterns, else the PDF file name |
-| CTE | For CT-e documents, the freight document number from its key; the NF column then lists the invoices it refers to |
-| VALOR | Labelled totals (`Valor total da nota`, `Total a pagar`, ...) with a safe fallback |
-| DATA EMISSÃO / MÊS DE COMPETÊNCIA | Issue date labels; competence is derived from it, or from the key if no date is printed |
-| DATA DE VENCTO | Due-date labels, rejecting due dates earlier than the issue date |
-| FORNECEDOR | "Recebemos de ...", the page header, or a labelled issuer / provider field |
-| PEDIDO | Purchase-order patterns |
-| TIPO OPERAÇÃO | `NF`, `CTE`, `Fatura` detected; otherwise the default chosen in the app |
-| LANÇADO POR / DATA INCLUSÃO | The operator field and today's date |
+| `SCONTRINO_OCR=0` | Disable OCR |
+| `SCONTRINO_OCR_ENGINE=tesseract` / `rapidocr` | Force an engine |
+| `SCONTRINO_TESSERACT=C:\path\tesseract.exe` | Custom Tesseract location |
 
-## AI reader (recommended)
+### Motion, and less of it
 
-Click the **Reader** chip on the Scan tab to open the *Invoice reader* panel. A vision AI model looks at
-the page images and returns the invoice fields, which is far more accurate than OCR + rules on
-scans, photos and unusual layouts. You can change provider and model at any time.
+Handwriting that writes itself, a coin that spins onto the logo (and flips on hover), cards that rise and tilt toward the cursor,
+tab pills that glide, numbers that count, a receipt that prints while a file is read, PAGATO and REGISTRATO
+stamps. **Settings → Reduce motion** turns the big moves off and keeps the small hover feedback.
 
-| Provider | Cost | Setup |
-|---|---|---|
-| **NVIDIA NIM** (default: `qwen/qwen3.5-397b-a17b`) | free key | [build.nvidia.com](https://build.nvidia.com) → sign in → *Get API Key* |
-| **OpenRouter** (`qwen/qwen2.5-vl-72b-instruct:free`…) | free, rate limited | [openrouter.ai](https://openrouter.ai) → *Keys* |
-| **Ollama** (`qwen2.5vl:7b`, `qwen3-vl:8b`…) | free, offline, private | install Ollama, `ollama pull qwen2.5vl:7b` |
-| **Custom** | — | any OpenAI-compatible `/v1` server (LM Studio, vLLM, DashScope, SiliconFlow…) |
+### Keyboard
 
-DeepSeek's API has no image input, so it can't read PDF pages and isn't listed.
-
-- The model box is editable; ↻ loads the provider's vision models.
-- The AI reading is merged over the PDF's text layer. A checksummed NF-e/CT-e access key always wins,
-  and values that don't parse are dropped.
-- If the AI is unreachable, the local reader (text layer + OCR) takes over, unless you turn that off.
-- Settings are stored in `%LOCALAPPDATA%\Synvox\InvoiceExtractor\ai_settings.json`. The key is kept
-  there in plain text, so set `SYNVOX_AI_KEY` instead if you'd rather not store it.
-- Privacy: with a cloud provider, page images are sent to that provider. Use Ollama to keep everything local.
-
-## OCR (scanned and image-only PDFs)
-
-Many suppliers send scans or photos saved as PDF. Synvox reads these automatically:
-
-- **When it runs**: if a PDF has (almost) no text layer, only the empty pages are OCR'd. It also runs as a second
-  chance when the text layer exists but is garbage (broken fonts) and the normal parse finds almost nothing;
-  the more complete reading wins.
-- **Engines** (best available is picked automatically):
-  1. **Tesseract** with the Portuguese model, if installed (best accuracy on accents).
-  2. **RapidOCR**, bundled with the installer: offline, no setup, no internet.
-- **OCR-aware parsing**: look-alike characters inside numbers are fixed (`O`→`0`, `l`→`1`, `S`→`5`), and an access
-  key with a single misread digit is repaired using its check digit, but only when exactly one fix is valid.
-- **In the app**: rows read with OCR are tagged `· OCR` in the *Source PDF* column and show a "double-check" hint.
-  The **OCR** switch next to the filters turns it off (scanned PDFs are then rejected with a clear message).
-- **Speed**: about 1 to 2 s per page with Tesseract, 5 to 10 s with RapidOCR (the first file also loads the models).
-
-| Setting | Effect |
-|---|---|
-| `SYNVOX_OCR=0` | Disable OCR entirely |
-| `SYNVOX_OCR_ENGINE=tesseract` or `rapidocr` | Force one engine (default `auto`) |
-| `SYNVOX_TESSERACT=C:\path\tesseract.exe` | Point to a Tesseract install in a custom location |
-
-To use Tesseract on Windows, install it from [UB Mannheim](https://github.com/UB-Mannheim/tesseract/wiki) and tick
-the **Portuguese** language data during setup. Synvox finds it automatically.
-
-OCR output is never perfect on poor scans: always review the highlighted cells before exporting.
-
-### The interface
-
-| Area | What it does |
-|---|---|
-| **Drop zone** | Drop PDFs anywhere on the window, click it, or focus it with `Tab` and press `Space`. While files are read it shows a spinner and how many are left. |
-| **Lançado por / Tipo operação** | Company mode only (they feed the *Contas a Pagar* XLSX). Defaults applied to every new row; both stay editable per cell afterwards. |
-| **OCR switch** | On by default when an OCR engine is available. Off rejects scanned PDFs with a clear message. |
-| **List** | One row per invoice. The *Source PDF* column keeps the file name (full path on hover). |
-| **Bottom bar** | Invoice count and total value, **Add to bills** (with a category) and, in Company mode, **Export XLSX**. |
-
-*Remove selected*, *Clear all* and *Export XLSX* only light up when they have something to act on.
-The window can be resized by dragging its bottom-right corner.
+`1` / `2` choose on the welcome screen · `Ctrl+1…4` tabs · `Ctrl+N` new entry · `Ctrl+,` settings ·
+`Enter` saves · `Esc` closes a panel · `Del` deletes the selection.
 
 ## Install
 
-Open the [latest release](https://github.com/lipezwx/SynvoX/releases/latest) and pick the file for your system:
+Open the [latest release](https://github.com/lipezwx/Scontrino/releases/latest):
 
 | System | File | How |
 |---|---|---|
-| **Windows 10/11** (x64) | `Synvox-Invoice-Extractor-Setup-<version>.exe` | Run it. Installs per user (no admin), Start Menu entry, optional desktop shortcut, normal uninstaller. Not code-signed yet: if SmartScreen warns, choose **More info → Run anyway**. |
-| **macOS 12+** (Apple silicon) | `Synvox-Invoice-Extractor-<version>-macOS-arm64.dmg` | Open it and drag the app to *Applications*. Not notarized yet: the first time, right-click the app → **Open** (or *System Settings → Privacy & Security → Open Anyway*). |
-| **Linux** Debian / Ubuntu (x86_64) | `synvox-invoice-extractor_<version>_amd64.deb` | `sudo apt install ./synvox-invoice-extractor_<version>_amd64.deb` · adds a menu entry and the `synvox-invoice-extractor` command. |
-| **Linux** any distro (x86_64) | `Synvox-Invoice-Extractor-<version>-x86_64.AppImage` | `chmod +x` it and run it. Needs `libfuse2` (or run with `--appimage-extract-and-run`). |
+| **Windows 10/11** (x64) | `Scontrino-Setup-<version>.exe` | Run it (per user, no admin). It replaces a Synvox 1.x install. If SmartScreen warns: **More info → Run anyway**. |
+| **macOS 12+** (Apple silicon) | `Scontrino-<version>-macOS-arm64.dmg` | Drag to *Applications*; first launch: right-click → **Open**. |
+| **Linux** Debian / Ubuntu | `scontrino_<version>_amd64.deb` | `sudo apt install ./scontrino_<version>_amd64.deb` (replaces the Synvox package) |
+| **Linux** any distro | `Scontrino-<version>-x86_64.AppImage` | `chmod +x` and run (needs `libfuse2`). |
+
+**Coming from Synvox?** On the first start Scontrino copies your books, settings, learned categories and logs
+from the old `Synvox/InvoiceExtractor` folder into `Scontrino`, and leaves the old folder untouched.
 
 ## Run from source
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate          # Windows   (source .venv/bin/activate on Linux/macOS)
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m synvox_invoice        # with PYTHONPATH=src, or: pip install -e .
+PYTHONPATH=src python -m scontrino      # or: pip install -e . && scontrino
 ```
 
-Optional: `pip install PyMuPDF` for better text layout on difficult PDFs, and Tesseract (+ `por` language pack) for the most accurate OCR. Both are used automatically when present.
+## Build the installers
 
-## Build the installers yourself
+PyInstaller bundles the app (`installer/scontrino.spec`), then the bundle runs `--selftest` before it is
+packaged. Python 3.10–3.12. Every push to `main` builds all three on GitHub Actions and publishes release
+`v<version>` when it doesn't exist yet.
 
-Every build bundles the app with PyInstaller (`installer/synvox.spec`, entry `installer/launch.py`), then
-**runs the bundled app with `--selftest`** and stops if it doesn't start. Use Python 3.10–3.12 (RapidOCR /
-ONNX Runtime have no 3.13 wheels yet). The version comes from `src/synvox_invoice/__init__.py`; output goes
-to `installer/Output/`.
+| System | Command | Output |
+|---|---|---|
+| Windows | `BUILD-INSTALLER.bat` or `.\installer\build_installer.ps1` (needs Inno Setup 6.3+) | `Scontrino-Setup-<version>.exe` |
+| macOS | `installer/build_macos.sh` | `Scontrino-<version>-macOS-<arch>.dmg` |
+| Linux | `installer/build_linux.sh` | `.deb` and `.AppImage` |
 
-| System | Command | Needs | Output |
-|---|---|---|---|
-| Windows | double-click `BUILD-INSTALLER.bat`, or `.\installer\build_installer.ps1` (`-SkipTests`, `-Clean`) | Python 3.12, [Inno Setup 6.3+](https://jrsoftware.org/isdl.php) (the .bat installs both with winget) | `Synvox-Invoice-Extractor-Setup-<version>.exe` |
-| macOS | `pip install -r requirements-dev.txt && installer/build_macos.sh` | Xcode command-line tools | `…-macOS-<arch>.dmg` (ad-hoc signed; set `MACOS_SIGN_IDENTITY` for a Developer ID) |
-| Linux | `pip install -r requirements-dev.txt && installer/build_linux.sh` | `dpkg-deb`; `appimagetool` for the AppImage (`SKIP_APPIMAGE=1` to skip) | `.deb` and `.AppImage` |
+## Data
 
-**Releases:** every push to `main` builds and self-tests all three on GitHub Actions (each run keeps them
-under *Artifacts*). When `__version__` has no release yet, the workflow publishes release `v<version>` with
-every installer attached, so bumping the version is all it takes to ship. To release from another branch:
-*Actions → Build → Run workflow*, with **publish** on.
-
-## Configuration
-
-| Setting | Where |
+| What | Where (Windows · macOS · Linux) |
 |---|---|
-| Default *LANÇADO POR* | `SYNVOX_USER` environment variable, else the OS user name (editable in the app) |
-| Raw-text dumps for diagnosing a bad extraction | `%LOCALAPPDATA%\Synvox\InvoiceExtractor\logs` |
-| Default export location | `Documents\Contas_a_Pagar.xlsx` |
-| Finance books (one per space) | `%LOCALAPPDATA%\Synvox\InvoiceExtractor\ledger_company.db`, `ledger_personal.db` |
+| Books, settings, language, logs | `%LOCALAPPDATA%\Scontrino` · `~/Library/Application Support/Scontrino` · `~/.local/share/Scontrino` |
+| Default export | `Documents/Contas_a_Pagar.xlsx` |
+| Default *Entered by* | `SCONTRINO_USER`, else the OS user name |
 
 ## Project layout
 
 ```
-src/synvox_invoice/
-  core.py        PDF text extraction, field parsing, XLSX export (no GUI code)
-  ocr.py         OCR engines (Tesseract, RapidOCR), page rendering, OCR text clean-up
-  finance.py     ledger: bills, income, balance, forecast, daily brief, report export (SQLite, no GUI code)
-  categorize.py  smart categories: keyword rules for Brazilian bills and income (no GUI code)
-  app.py         Qt window, glass buttons, drop zone, review table, mode switching
-  finance_ui.py  welcome screen (waves, handwriting), tab bar, New entry sheet, Bills / Income / Overview
-  theme.py       Synvox design tokens (Ink/Cream tonal ramp), type scale and stylesheet
-  paths.py       asset and per-user data locations
-  assets/        logo, icon (svg / png / ico), combo-box chevron, Caveat handwriting font (SIL OFL)
-tests/           pytest suite: extraction, OCR (builds a scanned PDF on the fly), finance ledger
-installer/       PyInstaller spec + launcher, Windows (Inno Setup), macOS (.dmg) and Linux (.deb, AppImage) builds
-scripts/         make_assets.py (generates the logo and icons)
-docs/            brand guide, screenshot
+src/scontrino/
+  core.py        PDF text, rule-based parsing, extract_document() pipeline, XLSX export
+  docintel.py    check-digit anchors: access keys, boletos, PIX, CNPJ/CPF, barcodes; reconcile()
+  ai_vision.py   vision-model reader: providers, JSON schema, confidence, second look
+  ocr.py         Tesseract / RapidOCR, page rendering
+  finance.py     ledger: bills (with installments), income, balance, forecast, daily brief, report
+  categorize.py  smart categories for Brazilian bills and income
+  i18n.py        tr() / trn(); i18n_pt.py holds the Português (Brasil) strings
+  app.py         window, logo, glass widgets, motion helpers, scan tab, settings and details sheets
+  finance_ui.py  welcome (language + space), segmented tabs, entry sheet, Bills / Income / Overview
+  theme.py       palette (Nero, Panna, Oro, Salvia, Rosso), fonts, motion switch, stylesheet
+  assets/        coin icon (svg/png/ico/icns), logo, cifrão S outline, Bodoni Moda + Great Vibes (SIL OFL)
+scripts/         make_assets.py (logo and icons, vector), screenshots.py (README images)
+docs/            BRAND.md, AI-OCR-RESEARCH.md, screenshots (pt) and docs/en
 ```
 
 ## Develop
 
 ```bash
 pip install -r requirements-dev.txt
-pytest
-python scripts/make_assets.py   # after changing the logo
+QT_QPA_PLATFORM=offscreen pytest
+pip install cairocffi fonttools && python scripts/make_assets.py     # after changing the logo
+QT_QPA_PLATFORM=offscreen python scripts/screenshots.py pt docs        # refresh screenshots
 ```
+
+New UI text goes through `tr("English text")`; `tests/test_i18n.py` fails until it has a Portuguese entry in
+`i18n_pt.py`.
 
 ## Brand
 
-Two-colour identity, ink `#0D1311` and cream `#F6EECA`, with every neutral derived from those two. iOS-style type, pills and glass. See [docs/BRAND.md](docs/BRAND.md).
+Nero, Panna and Oro. A brass coin with the cifrão of R$ for a logo, Bodoni for print, Great Vibes for
+handwriting. See [docs/BRAND.md](docs/BRAND.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Bundled fonts: Bodoni Moda and Great Vibes, SIL Open Font License (see `assets/*-OFL.txt`).

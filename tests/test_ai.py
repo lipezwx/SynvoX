@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from synvox_invoice import ai_vision, core  # noqa: E402
+from scontrino import ai_vision, core  # noqa: E402
 from test_core import make_key  # noqa: E402
 
 PIL = pytest.importorskip("PIL")
@@ -48,12 +48,25 @@ def test_merge_ai_rejects_bad_values():
 
 class _FakeModel(BaseHTTPRequestHandler):
     reply = {}
+    verify_reply = {}
+    calls = []
+    reject_schema = False
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         parts = body["messages"][0]["content"]
         assert any(p["type"] == "image_url" for p in parts)
-        out = {"choices": [{"message": {"content": json.dumps(self.reply)}}]}
+        fmt = (body.get("response_format") or {}).get("type")
+        _FakeModel.calls.append(fmt)
+        if fmt == "json_schema" and _FakeModel.reject_schema:
+            data = b'{"error": {"message": "response_format json_schema not supported"}}'
+            self.send_response(400)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        again = "Look again" in parts[0]["text"]
+        out = {"choices": [{"message": {"content": json.dumps(self.verify_reply if again else self.reply)}}]}
         data = json.dumps(out).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -103,3 +116,32 @@ def test_settings_roundtrip(tmp_path, monkeypatch):
     st.save()
     back = ai_vision.AiSettings.load()
     assert back == st and back.api_key == "k" and back.ready()[0]
+
+
+def test_structured_output_falls_back_when_schema_is_refused(fake_server, image_pdf):
+    _FakeModel.calls, _FakeModel.reject_schema = [], True
+    _FakeModel.reply = {"tipo": "NF", "numero": "55", "emissao": "01/12/2026", "vencimento": "10/12/2026",
+                        "valor_total": 10.0, "fornecedor": "ACME LTDA"}
+    st = ai_vision.AiSettings(enabled=True, provider="custom", base_url=fake_server, model="fake-vl", verify=False)
+    x = core.extract_document(image_pdf, "Ana", ai_settings=st)
+    _FakeModel.reject_schema = False
+    assert x.source == "ai" and x.row[core.NF] == "55"
+    assert _FakeModel.calls[:2] == ["json_schema", "json_object"]
+
+
+def test_second_look_rereads_doubtful_fields(fake_server, image_pdf):
+    _FakeModel.calls = []
+    _FakeModel.reply = {"tipo": "Boleto", "numero": "7788", "emissao": "01/12/2026", "vencimento": "10/12/2026",
+                        "valor_total": 89.0, "fornecedor": "ENERGIA SA",
+                        "confianca": {"valor_total": 0.3, "numero": 0.95, "emissao": 0.9, "vencimento": 0.9,
+                                      "fornecedor": 0.9},
+                        "parcelas": [], "impostos": {"icms": 12.5}}
+    _FakeModel.verify_reply = {"valor_total": 89.9}
+    st = ai_vision.AiSettings(enabled=True, provider="custom", base_url=fake_server, model="fake-vl")
+    x = core.extract_document(image_pdf, "Ana", ai_settings=st)
+    assert len(_FakeModel.calls) == 2                       # one read + one focused second look
+    assert x.row[core.VAL] == "89,90"
+    assert x.confidence[core.VAL] < 0.6                     # the two looks disagreed: flag it amber
+    assert x.details["impostos"]["icms"] == 12.5
+    assert any("Second look" in c.text for c in x.checks)
+
