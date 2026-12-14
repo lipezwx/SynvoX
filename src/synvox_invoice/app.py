@@ -1875,7 +1875,8 @@ class App(QWidget):
             if w is not self.scan_page:
                 self.tab_stack.removeWidget(w)
                 w.deleteLater()
-        self.overview_page = fui.OverviewPage(self.ledger, mode, note)
+        self.overview_page = fui.OverviewPage(self.ledger, mode, note, ai_settings=lambda: self.ai)
+        self.overview_page.setup_ai.connect(self.open_settings)
         self.bills_page = fui.BillsPage(self.ledger, mode, note, self.stamp)
         self.income_page = fui.IncomePage(self.ledger, mode, note)
         self.overview_page.go_bills.connect(lambda: self.tabs.set_index(fui.T_BILLS))
@@ -2292,6 +2293,8 @@ class App(QWidget):
             return
         self.toast.show_message(tr("AI reader on · {model}", model=self.ai.short_model()) if self.ai.enabled
                                 else tr("Settings saved · local reader"))
+        if getattr(self, "overview_page", None) is not None:
+            self.overview_page.ai_changed()       # a new model may write today's suggestion
 
     def _apply_acrylic(self):
         want = self.ai.window_acrylic and winfx.supported()

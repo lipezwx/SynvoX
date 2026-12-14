@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.1.0 (2026-12-14)
+
+Merges the 1.7.0 branch, which was never released, into 2.0. Same Synvox name, logo and colours.
+
+- **Today's suggestion** on the Net balance page: one concrete thing to do today. With the AI reader set up and
+  on, the model writes it once a day per space, in the app's language (cached in `daily_tip.json`; a new
+  language asks again). It only sees totals and categories: no names, no notes, no documents. Without a model,
+  or if the call fails, Synvox's rules pick it (overdue first, then a month that ends short, bills due in three
+  days, entries in Other, the biggest category, savings), with the reason on hover. A *Use an AI model* button
+  opens Settings.
+- **Inter** is bundled (SIL OFL) and used for the whole interface on every OS, with tabular figures so amounts
+  line up. Caveat stays for the handwriting.
+- **More contrast**: captions, secondary text and hairlines are brighter.
+- The welcome cards shrink a long bullet slightly instead of clipping it.
+- Screenshots refreshed (pt and en).
+
+Left out of 1.7.0 on purpose, because 2.0 already redid the same screens: its Overview column and category ring
+(2.0 has Net balance and per-category bars with limits), its dock and centred dialogs (2.0 has its own dock and
+sheets), its 5-column Bills table (2.0 keeps Notes and Document), its background and its soft-rectangle shapes
+at UI scale 1.2 (2.0 keeps the Synvox pills, sage bokeh and scale 1.12).
+
 ## 2.0.0 (2026-12-11)
 
 Same Synvox name and look (Ink, Mist and Sage, the two-arc S, Caveat). A short-lived "Scontrino" rebrand

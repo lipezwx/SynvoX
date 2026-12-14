@@ -39,6 +39,9 @@ A rounded-square frame holding an **S** built from two stacked arcs (one continu
 
 The app follows an iOS-like language: big type, pills, translucent glass, little chrome.
 
+The interface face is **Inter** (bundled, SIL OFL), the same on Windows, macOS and Linux, with tabular figures so
+amounts line up. **Caveat** is kept for the handwritten touches (greetings, dates, card titles).
+
 | Element | Spec |
 |---|---|
 | Screen title | 40 px bold, with a 16 px greeting above it |

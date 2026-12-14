@@ -539,4 +539,38 @@ PT = {
     "January": "Janeiro", "February": "Fevereiro", "March": "Março", "April": "Abril", "May": "Maio",
     "June": "Junho", "July": "Julho", "August": "Agosto", "September": "Setembro",
     "October": "Outubro", "November": "Novembro", "December": "Dezembro",
+    # ---- 2.1: today's suggestion (from 1.7.0) ----
+    "TODAY'S SUGGESTION": "SUGESTÃO DE HOJE",
+    "Use an AI model": "Usar um modelo de IA",
+    "Let your AI reader (NVIDIA, OpenRouter, Ollama…) write one suggestion a day. It only sees totals and categories: no names, no documents.":
+        "Deixe seu leitor de IA (NVIDIA, OpenRouter, Ollama…) escrever uma sugestão por dia. Ele só vê totais e categorias: nenhum nome, nenhum documento.",
+    "Synvox tip · updates as your numbers change": "Dica do Synvox · muda junto com seus números",
+    "By {model} · a new one tomorrow": "Por {model} · outra amanhã",
+    "Asking your AI model for today's suggestion…": "Pedindo a sugestão de hoje ao seu modelo de IA…",
+    "The AI model couldn't answer ({why}). Showing Synvox's own tip.":
+        "O modelo de IA não respondeu ({why}). Mostrando a dica do próprio Synvox.",
+    "Start with the one number that matters: add this month's income and your fixed bills, and Synvox will tell you how much you can spend each day.":
+        "Comece pelo número que importa: lance as receitas do mês e as contas fixas, e o Synvox diz quanto você pode gastar por dia.",
+    "Pay {name} ({amount}) today: it is {n} day late, and late fees cost more than anything else on your list.":
+        "Pague {name} ({amount}) hoje: já é {n} dia de atraso, e multa por atraso custa mais que qualquer outra coisa da lista.",
+    "Pay {name} ({amount}) today: it is {n} days late, and late fees cost more than anything else on your list.":
+        "Pague {name} ({amount}) hoje: já são {n} dias de atraso, e multa por atraso custa mais que qualquer outra coisa da lista.",
+    "The month is on course to end {amount} short. Hold off on anything that isn't essential until the next income arrives.":
+        "O mês caminha para fechar {amount} no vermelho. Segure o que não for essencial até a próxima receita entrar.",
+    "Set aside {amount} for {name}, due today, so it doesn't catch you by surprise.":
+        "Separe {amount} para {name}, que vence hoje, para não ser pego de surpresa.",
+    "Set aside {amount} for {name}, due tomorrow, so it doesn't catch you by surprise.":
+        "Separe {amount} para {name}, que vence amanhã, para não ser pego de surpresa.",
+    "Set aside {amount} for {name}, due on {date}, so it doesn't catch you by surprise.":
+        "Separe {amount} para {name}, que vence em {date}, para não ser pego de surpresa.",
+    "{n} entry sits in Other. Sort it on Net balance so the categories show where your money really goes.":
+        "{n} lançamento está em Outros. Classifique no Saldo líquido para as categorias mostrarem para onde seu dinheiro vai de verdade.",
+    "{n} entries sit in Other. Sort them on Net balance so the categories show where your money really goes.":
+        "{n} lançamentos estão em Outros. Classifique no Saldo líquido para as categorias mostrarem para onde seu dinheiro vai de verdade.",
+    "{category} is {pct}% of this month's bills ({amount}). It's the one place where a small cut would show.":
+        "{category} é {pct}% das contas do mês ({amount}). É onde um pequeno corte faria diferença.",
+    "You're on track to end the month with {amount}. Moving {save} to savings now keeps it from quietly turning into spending.":
+        "Você deve fechar o mês com {amount}. Guardar {save} agora evita que isso vire gasto sem perceber.",
+    "Nothing urgent today. A good day to check that every fixed bill is on the list.":
+        "Nada urgente hoje. Bom dia para conferir se toda conta fixa está na lista.",
 }

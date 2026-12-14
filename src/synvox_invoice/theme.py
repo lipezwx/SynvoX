@@ -56,10 +56,10 @@ PANEL = mix(INK, CREAM, 0.05)    # resting cards
 PANEL2 = mix(INK, CREAM, 0.09)   # raised cards
 HOVER = mix(INK, CREAM, 0.10)
 PRESS = mix(INK, CREAM, 0.17)
-LINE = mix(INK, CREAM, 0.15)     # hairlines
-DIM = mix(INK, CREAM, 0.30)
-MUTED = mix(INK, CREAM, 0.50)    # captions, placeholders
-SOFT = mix(INK, CREAM, 0.74)     # secondary text
+LINE = mix(INK, CREAM, 0.22)     # hairlines
+DIM = mix(INK, CREAM, 0.38)
+MUTED = mix(INK, CREAM, 0.70)    # captions, placeholders (from 1.7: brighter, >= 5:1 on cards)
+SOFT = mix(INK, CREAM, 0.90)     # secondary text
 
 # ---- feedback -----------------------------------------------------
 DANGER = QColor("#E0785A")       # warm terracotta, readable on ink
@@ -86,8 +86,25 @@ FIELD_H = 52
 R_FIELD = FIELD_H // 2    # a pill
 BTN_H = 50
 
-FONT_FAMILIES = ["SF Pro Display", "Segoe UI Variable Display", "Segoe UI", "Inter",
-                 "Helvetica Neue", "Arial"]
+# Inter (SIL OFL, bundled in assets/) on every OS, so Windows, macOS and Linux look the same.
+# The system faces are only a fallback if the bundled files can't be loaded.
+FONT_FAMILIES = ["Inter", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", "Arial"]
+INTER_FILES = ("Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf")
+_ui_loaded = False
+
+
+def _load_ui_font():
+    """Register the bundled Inter faces once a QApplication exists."""
+    global _ui_loaded
+    if _ui_loaded:
+        return
+    from PySide6.QtGui import QGuiApplication
+    if QGuiApplication.instance() is None:
+        return
+    from PySide6.QtGui import QFontDatabase
+    for name in INTER_FILES:
+        QFontDatabase.addApplicationFont(paths.asset(name))
+    _ui_loaded = True
 
 
 # ---- motion ---------------------------------------------------------
@@ -138,10 +155,16 @@ def serif_font(size, italic=False):
 
 
 def font(size, weight=QFont.Normal, families=FONT_FAMILIES):
+    _load_ui_font()
     f = QFont()
     f.setFamilies(families)
     f.setPixelSize(px(size))
     f.setWeight(weight)
+    f.setHintingPreference(QFont.PreferNoHinting)        # keeps Inter's shapes on Windows
+    try:                                                 # tabular figures: amounts line up
+        f.setFeature(QFont.Tag("tnum"), 1)
+    except (AttributeError, TypeError):                  # Qt < 6.7
+        pass
     return f
 
 

@@ -11,6 +11,7 @@ UX rules followed on every page, so learning one page teaches the others:
 """
 import math
 import os
+import threading
 import time
 from datetime import date, timedelta
 
@@ -24,7 +25,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QButtonGroup,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QScrollArea,
                                QTableWidget, QTableWidgetItem, QToolTip, QVBoxLayout, QWidget)
 
-from . import core, finance, i18n
+from . import core, daily_tip, finance, i18n
 from .app import (GlassButton, GlassCard, HoverMixin, RowDelegate, SidePanel, Switch, fade_in,
                   focus_ring, glass_edge, glass_fill, paint_acrylic, stagger_in)
 from .i18n import tr, trc, trn
@@ -537,7 +538,11 @@ class ChoiceCard(HoverMixin, QAbstractButton):
         p.setFont(serif_font(27))
         p.drawText(QRectF(x, bubble.bottom() + 20, rect.width() - 60, 48),
                    Qt.AlignLeft | Qt.AlignVCenter, self.title)
-        p.setFont(font(T_BODY))
+        size, avail = T_BODY, rect.width() - 60        # shrink a touch rather than clip a long line
+        while size > T_CAPTION and max(QFontMetrics(font(size)).horizontalAdvance("·  " + t)
+                                       for t in self.lines) > avail:
+            size -= 0.5
+        p.setFont(font(size))
         p.setPen(SOFT)
         y = bubble.bottom() + 76
         for line in self.lines:
@@ -2676,6 +2681,95 @@ def when_text(b, today=None):
     return tr("Due {date}", date=f"{b.due:%d/%m}")
 
 
+class Sparkle(QWidget):
+    """The suggestion's mark: a four-point star in a soft sage disc. Pulses while the model thinks."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(px(40), px(40))
+        self.busy = False
+        self._t = QVariantAnimation(self)
+        self._t.setStartValue(0.0)
+        self._t.setEndValue(1.0)
+        self._t.setDuration(1400)
+        self._t.setLoopCount(-1)
+        self._t.valueChanged.connect(self.update)
+
+    def set_busy(self, on):
+        self.busy = on
+        if on and ms(1400):
+            self._t.start()
+        else:
+            self._t.stop()
+        self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        pulse = math.sin(self._t.currentValue() * math.pi) if self.busy else 0
+        p.setPen(Qt.NoPen)
+        p.setBrush(rgba(SAGE, 40 + 40 * pulse))
+        p.drawEllipse(r)
+        c, k = r.center(), r.width() * (0.26 + 0.04 * pulse)
+        path = QPainterPath()
+        path.moveTo(c.x(), c.y() - k)
+        for dx, dy in ((0.22, -0.22), (1, 0), (0.22, 0.22), (0, 1), (-0.22, 0.22), (-1, 0), (-0.22, -0.22)):
+            path.lineTo(c.x() + dx * k, c.y() + dy * k)
+        path.closeSubpath()
+        p.setBrush(CREAM_HI)
+        p.drawPath(path)
+
+
+class TipCard(GlassCard):
+    """Today's one suggestion (from 1.7.0). Written by the configured AI model once a day, in the app's
+    language, or by Synvox's own rules when there is no model or it can't answer."""
+    setup_ai = Signal()
+
+    def __init__(self):
+        super().__init__()
+        row = QHBoxLayout(self)
+        row.setContentsMargins(px(22), 12, px(22), 12)
+        row.setSpacing(px(16))
+        self.mark = Sparkle()
+        row.addWidget(self.mark, 0, Qt.AlignVCenter)
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        cap = caption(tr("TODAY'S SUGGESTION"))
+        cap.setStyleSheet(cap.styleSheet().replace("padding-left: 6px;", ""))
+        col.addWidget(cap)
+        self.text = QLabel("")
+        self.text.setWordWrap(True)
+        self.text.setFont(font(T_BODY + 1, QFont.Medium))
+        self.text.setStyleSheet(f"color: {CREAM_HI.name()};")
+        self.text.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        col.addWidget(self.text)
+        self.source = muted("", T_CAPTION, SOFT)
+        col.addWidget(self.source)
+        row.addLayout(col, 1)
+        self.btn_ai = GlassButton(tr("Use an AI model"), height=38, px=14, hpad=18)
+        self.btn_ai.setToolTip(tr("Let your AI reader (NVIDIA, OpenRouter, Ollama…) write one suggestion a "
+                                  "day. It only sees totals and categories: no names, no documents."))
+        self.btn_ai.clicked.connect(self.setup_ai.emit)
+        row.addWidget(self.btn_ai, 0, Qt.AlignVCenter)
+
+    def show_tip(self, text, source, ai_ready, note=""):
+        self.mark.set_busy(False)
+        self.text.setText(text)
+        if source == daily_tip.LOCAL:
+            self.source.setText(tr("Synvox tip · updates as your numbers change"))
+        else:
+            self.source.setText(tr("By {model} · a new one tomorrow", model=source))
+        self.source.setToolTip(note)
+        self.btn_ai.setVisible(not ai_ready)
+
+    def show_loading(self, text):
+        self.text.setText(text)
+        self.source.setText(tr("Asking your AI model for today's suggestion…"))
+        self.btn_ai.hide()
+        self.mark.set_busy(True)
+
+
 class OverviewPage(QWidget):
     """Net balance: today in words (the brief and the two numbers that matter), then what the rest
     of the month does to that balance, item by item, and where the month's money goes compared
@@ -2684,12 +2778,21 @@ class OverviewPage(QWidget):
     go_bills = Signal()
     go_income = Signal()
     show_bills = Signal(str)          # open Bills filtered by this status
+    setup_ai = Signal()               # the suggestion's "Use an AI model" button
+    _tip_done = Signal(str, str, str)          # day, text, model
+    _tip_failed = Signal(str)                  # why
     AHEAD_ROWS = 7              # rows of the month ahead before the rest folds into one line
     CATEGORY_ROWS = 5
 
-    def __init__(self, ledger, mode, notify):
+    def __init__(self, ledger, mode, notify, ai_settings=None):
         super().__init__()
         self.ledger, self.mode, self.notify = ledger, mode, notify
+        self.ai_settings = ai_settings or (lambda: None)
+        self._ai_tried = False
+        self._inflight = False
+        self._ai_note = ""
+        self._tip_done.connect(self._on_tip)
+        self._tip_failed.connect(self._on_tip_failed)
         self._limit_panel = None
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -2720,6 +2823,10 @@ class OverviewPage(QWidget):
         self.money_card = MoneyCard(mode)
         grid.addWidget(self.today, 0, 0)
         grid.addWidget(self.money_card, 0, 1)
+        # today's one suggestion, across both columns (from 1.7.0)
+        self.tip = TipCard()
+        self.tip.setup_ai.connect(self.setup_ai.emit)
+        grid.addWidget(self.tip, 1, 0, 1, 2)
         al = QVBoxLayout()
         al.setSpacing(4)
         ah = QHBoxLayout()
@@ -2740,7 +2847,7 @@ class OverviewPage(QWidget):
         al.addLayout(self.ahead)
         al.addStretch()
         self.ahead_card = card(al, (px(26), 12, px(26), 16))
-        grid.addWidget(self.ahead_card, 1, 0)
+        grid.addWidget(self.ahead_card, 2, 0)
 
         cl = QVBoxLayout()
         cl.setSpacing(0)
@@ -2765,8 +2872,8 @@ class OverviewPage(QWidget):
         cl.addLayout(self.cats)
         cl.addStretch()
         self.cat_card = card(cl, (px(18), 12, px(18), 12))
-        grid.addWidget(self.cat_card, 1, 1)
-        grid.setRowStretch(1, 1)
+        grid.addWidget(self.cat_card, 2, 1)
+        grid.setRowStretch(2, 1)
         lay.addLayout(grid, 1)
 
         self.f_open = self.money_card.f_open
@@ -2776,7 +2883,7 @@ class OverviewPage(QWidget):
         self.refresh()
 
     def entrance(self):
-        return [self.today, self.money_card, self.ahead_card, self.cat_card]
+        return [self.today, self.money_card, self.tip, self.ahead_card, self.cat_card]
 
     def _opening_left(self):
         """Leaving the field saves it too, but only when the value changed."""
@@ -2819,11 +2926,58 @@ class OverviewPage(QWidget):
         month_out = sum(v for _c, v in self.ledger.spending_by_category(today))
         self.today.set(b, self.ledger.summary(today), month_out, ahead, today)
         self.money_card.set(b)
+        self._load_tip()
         self.btn_tidy.setText(tr("✦  Sort {n} from Other", n=b.untidy))
         self.btn_tidy.setVisible(b.untidy > 0)
         self.f_open.setText(core.fmt_money(self.ledger.opening_balance))
         self._fill_ahead(ahead, today)
         self._fill_categories(today)
+
+    # ---------- today's suggestion ----------
+    def _ai(self):
+        st = self.ai_settings()
+        return st if (st is not None and st.enabled and st.ready()[0]) else None
+
+    def ai_changed(self):
+        """Settings were saved: a newly configured model (or language) may write today's suggestion."""
+        self._ai_tried = False
+        self._ai_note = ""
+        self._load_tip()
+
+    def _load_tip(self):
+        today = date.today()
+        st = self._ai()
+        tip = daily_tip.cached(self.mode, today)
+        if tip and tip.source != daily_tip.LOCAL:        # the model already spoke today
+            return self.tip.show_tip(tip.text, tip.source, True)
+        local = daily_tip.local_tip(self.ledger, today)
+        if self._inflight:                               # the model is still writing it
+            return self.tip.show_loading(local)
+        if st is None or self._ai_tried:
+            return self.tip.show_tip(local, daily_tip.LOCAL, st is not None, self._ai_note)
+        self._ai_tried = True
+        self._inflight = True
+        self.tip.show_loading(local)
+        facts, model = daily_tip.facts(self.ledger, today), st.short_model()
+        language = daily_tip.LANGUAGE[i18n.lang()]
+        day = today.isoformat()
+
+        def work():
+            try:
+                self._tip_done.emit(day, daily_tip.ask_model(facts, st, language), model)
+            except Exception as err:                     # network, key, model: keep the local tip
+                self._tip_failed.emit(str(err))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_tip(self, day, text, model):
+        self._inflight = False
+        daily_tip.save(self.mode, daily_tip.Tip(day, text, model))
+        self.tip.show_tip(text, model, True)
+
+    def _on_tip_failed(self, why):
+        self._inflight = False
+        self._ai_note = tr("The AI model couldn't answer ({why}). Showing Synvox's own tip.", why=why)
+        self.tip.show_tip(daily_tip.local_tip(self.ledger), daily_tip.LOCAL, True, self._ai_note)
 
     # ---------- the rest of the month ----------
     def _cell(self, text, px_=T_BODY, weight=QFont.Medium, color=CREAM, right=False, elide=False, tip=""):
