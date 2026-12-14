@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from scontrino import categorize, finance
+from synvox_invoice import categorize, finance
 
 BILL, INCOME = categorize.BILL, categorize.INCOME
 
@@ -73,7 +73,7 @@ def test_spending_and_brief(tmp_path):
     assert b.days_left == 25
     s = lg.summary(today)
     assert b.safe_per_day == pytest.approx(s.projected / 25)
-    assert any("Due this week" in t for t, _ in b.lines)
+    assert "This month: R$ 1.400,00 in, R$ 383,00 in bills" in [t for t, _ in b.lines]
 
 
 def test_brief_empty_and_calm(tmp_path):

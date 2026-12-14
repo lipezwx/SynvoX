@@ -1,5 +1,5 @@
 """
-scontrino.docintel
+synvox_invoice.docintel
 Deterministic anchors for invoice reading: things that are either provably right or provably wrong.
 
 An AI model (or OCR + rules) reads a page the way a person does and can misread a digit. Brazilian

@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from scontrino import docintel as di  # noqa: E402
+from synvox_invoice import docintel as di  # noqa: E402
 from test_core import make_key  # noqa: E402
 
 REF = date(2026, 12, 11)

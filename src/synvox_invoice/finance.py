@@ -1,5 +1,5 @@
 """
-scontrino.finance
+synvox_invoice.finance
 A small local ledger: bills to pay (fed by the invoice scanner), income received, and the
 running balance. One SQLite book per mode ("company" or "personal"), so the two never mix.
 No GUI code here, so it can be tested or reused from scripts.
@@ -167,6 +167,45 @@ class Brief:
     days_left: int          # days left in the month, today included
     expected: float         # recurring income still expected this month
     untidy: int             # entries in "Other" that the rules or your history can sort
+    short_on: date = None   # first day the balance goes below zero this month (None: never)
+    rescue: str = ""        # the income that brings it back
+
+
+@dataclass
+class Flow:
+    """One movement of money between today and the end of the month, with the balance right after."""
+    when: date              # the day it counts: overdue or undated bills and late income count today
+    due: date               # the date on the bill or the usual day of the income (None: no date)
+    name: str
+    amount: float           # + money in, − money out
+    after: float            # balance right after this movement
+    kind: str               # BILL_KIND | INCOME_KIND
+    late: bool              # an overdue bill, or recurring income past its usual day
+    expected: bool          # recurring income forecast from last month, not an entry in the book
+    ref: int                # bill or income id
+
+
+@dataclass
+class Ahead:
+    """The rest of the month, in order: what goes out, what comes in, and the balance after each."""
+    start: float            # balance now (same as Summary.balance)
+    flows: list             # [Flow], in the order they happen
+    end: float              # balance when the month ends (same as Summary.projected)
+    month_end: date
+    low: float              # lowest balance on the way (start included)
+    short_on: date          # first day the balance goes below zero (None: never)
+    short_by: float         # how far below zero it goes at the lowest (0 when it never does)
+    rescue: str             # the income that brings it back above zero ('' when none does)
+    safe_per_day: float     # what can be spent each day without going below zero at any point
+
+
+@dataclass
+class CategoryMonth:
+    """A bill category this month next to last month, and its monthly limit (0 = none)."""
+    category: str
+    month: float            # this month: paid this month, plus unpaid due by the month's end
+    last: float             # paid last month
+    limit: float
 
 
 _DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -177,6 +216,14 @@ BILL_KIND, INCOME_KIND = categorize.BILL, categorize.INCOME
 
 def _r(v):
     return "R$ " + core.fmt_money(v)
+
+
+def month_end(d):
+    first = d.replace(day=1)
+    return (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+
+
+LIMIT_KEY = "limit:"          # settings key prefix: monthly limit per bill category
 
 
 class Ledger:
@@ -394,6 +441,93 @@ class Ledger:
                 totals[b.category] = totals.get(b.category, 0.0) + b.amount
         return sorted(totals.items(), key=lambda kv: -kv[1])
 
+    def limits(self):
+        """{category: monthly limit} the user set for bill categories."""
+        rows = self.db.execute("SELECT key, value FROM settings WHERE key LIKE ?", (LIMIT_KEY + "%",))
+        out = {}
+        for k, v in rows:
+            try:
+                if float(v) > 0:
+                    out[k[len(LIMIT_KEY):]] = float(v)
+            except ValueError:
+                pass
+        return out
+
+    def set_limit(self, category, value):
+        """Monthly limit for a bill category; None or 0 removes it."""
+        if value and value > 0:
+            self.set(LIMIT_KEY + category, round(float(value), 2))
+        else:
+            self.db.execute("DELETE FROM settings WHERE key=?", (LIMIT_KEY + category,))
+            self.db.commit()
+
+    def category_months(self, today=None):
+        """[CategoryMonth] for the bill categories that matter this month: anything spent this
+        month or last month, or with a limit. Both months count money by when it leaves:
+        this month is what was paid plus what is still due by its end (overdue included, as in
+        spending_by_category); last month is what was paid in it. Biggest this month first."""
+        today = today or date.today()
+        this = dict(self.spending_by_category(today))
+        prev_end = today.replace(day=1) - timedelta(days=1)
+        prev_start = prev_end.replace(day=1)
+        last = {}
+        for b in self.bills():
+            if b.paid_on and prev_start <= b.paid_on <= prev_end:
+                last[b.category] = last.get(b.category, 0.0) + b.amount
+        limits = self.limits()
+        rows = [CategoryMonth(c, round(this.get(c, 0.0), 2), round(last.get(c, 0.0), 2), limits.get(c, 0.0))
+                for c in set(this) | set(last) | set(limits)]
+        rows.sort(key=lambda r: (-r.month, -r.limit, -r.last, r.category))
+        return rows
+
+    def month_ahead(self, today=None):
+        """Every movement left this month, in order, with the balance after each (see Ahead).
+        Bills that are overdue or have no date count today. Income dated later this month counts
+        on its date; recurring income that hasn't landed yet counts on the day it came last time
+        (today if that day has passed). On the same day, income counts before bills."""
+        today = today or date.today()
+        end_of_month = month_end(today)
+        start = self.summary(today).balance
+        raw = []                       # (when, order, due, name, amount, kind, late, expected, id)
+        for b in self.bills():
+            if b.paid_on or (b.due and b.due > end_of_month):
+                continue
+            when = b.due if b.due and b.due >= today else today
+            raw.append((when, 1, b.due or today, b.supplier, -b.amount, BILL_KIND,
+                        bool(b.due and b.due < today), False, b.id))
+        for i in self.incomes():
+            if today < i.received <= end_of_month:
+                raw.append((i.received, 0, i.received, i.source, i.amount, INCOME_KIND, False, False, i.id))
+        for i in self.expected_income(today):
+            usual = today.replace(day=min(i.received.day, end_of_month.day))
+            raw.append((max(usual, today), 0, usual, i.source, i.amount, INCOME_KIND, usual < today, True, i.id))
+        raw.sort(key=lambda f: (f[0], f[1], f[2], f[3].lower()))
+
+        flows, bal = [], start
+        low, short_on, rescue = start, (today if start < 0 else None), ""
+        # safe per day: spending d a day must keep the balance >= 0 just before each income lands
+        # (that's when it is lowest) and at the end of the month
+        days_left = (end_of_month - today).days + 1
+        checks = []
+        for when, _o, due, name, amount, kind, late, expected, ref in raw:
+            if kind == INCOME_KIND:
+                checks.append((bal, (when - today).days))
+                if short_on and not rescue and bal + amount >= 0:
+                    rescue = name
+            bal = round(bal + amount, 2)
+            flows.append(Flow(when, due, name, amount, bal, kind, late, expected, ref))
+            if bal < low:
+                low = bal
+            if bal < 0 and short_on is None:
+                short_on = when
+        checks.append((bal, days_left))
+        if any(b < 0 for b, _d in checks) or start < 0:
+            safe = 0.0
+        else:
+            safe = min((b / d for b, d in checks if d > 0), default=0.0)
+        return Ahead(start, flows, bal, end_of_month, low, short_on, round(max(0.0, -low), 2),
+                     rescue, round(safe, 2))
+
     # ---------- balance ----------
     def summary(self, today=None):
         today = today or date.today()
@@ -414,10 +548,12 @@ class Ledger:
         month_income = sum(i.amount for i in incomes if month_start <= i.received <= month_end)
         month_paid = sum(b.amount for b in bills if b.paid_on and month_start <= b.paid_on <= month_end)
 
-        # forecast: recurring income that has not landed yet this month
+        # forecast: income dated later this month, recurring income that has not landed yet,
+        # minus every unpaid bill due by the end of the month (overdue and undated ones too)
+        later = sum(i.amount for i in incomes if today < i.received <= month_end)
         expected = sum(i.amount for i in self.expected_income(today))
         due_by_end = sum(b.amount for b in unpaid if not b.due or b.due <= month_end)
-        projected = balance + expected - due_by_end
+        projected = balance + later + expected - due_by_end
 
         return Summary(
             opening=opening, income=income, paid=paid, balance=balance,
@@ -465,7 +601,9 @@ class Ledger:
         overdue = [b for b in unpaid if b.status(today) == OVERDUE]
         today_due = [b for b in unpaid if b.due == today]
         week = [b for b in unpaid if b.due and today <= b.due <= today + timedelta(days=DUE_SOON_DAYS)]
-        safe = max(0.0, s.projected) / max(1, days_left)
+        ahead = self.month_ahead(today)
+        safe = ahead.safe_per_day
+        dips = ahead.short_on is not None and s.projected >= 0     # short for a while, fine by the end
 
         lines = []
         if overdue:
@@ -473,31 +611,29 @@ class Ledger:
                               "{n} overdue · {total} (oldest: {name}, {date})", len(overdue),
                              total=_r(sum(b.amount for b in overdue)), name=overdue[0].supplier,
                              date=f"{overdue[0].due:%d/%m}"), "bad"))
-        if week:
-            nxt = week[0]
-            when = tr("today") if nxt.due == today else f"{nxt.due:%d/%m}"
-            lines.append((trn("Due this week: {n} bill, {total} · next is {name}, {when}",
-                              "Due this week: {n} bills, {total} · next is {name}, {when}", len(week),
-                              total=_r(sum(b.amount for b in week)), name=nxt.supplier, when=when),
-                          "warn"))
-        elif not overdue:
+        # what's due when, what's still coming in and where the money goes have their own cards
+        # on the page; the brief keeps to what needs attention and the month in one line
+        if not overdue and not week:
             lines.append((tr("Nothing due in the next 7 days"), "good"))
         spend = self.spending_by_category(today)
         if spend:
             total = sum(v for _c, v in spend)
             top, top_v = spend[0]
             if top == "Other" and len(spend) > 1:
-                where = tr("{pct}% still sits in Other", pct=round(100 * top_v / total))
+                lines.append((tr("This month: {inc} in, {out} in bills · {where}", inc=_r(s.month_income),
+                                 out=_r(total), where=tr("{pct}% still sits in Other",
+                                                         pct=round(100 * top_v / total))), "info"))
             else:
-                where = tr("biggest is {cat} ({pct}%)", cat=tr(top), pct=round(100 * top_v / total))
-            lines.append((tr("This month: {inc} in, {out} in bills · {where}", inc=_r(s.month_income),
-                             out=_r(total), where=where), "info"))
-        if exp_total:
-            names = ", ".join(i.source for i in expected[:2])
-            lines.append((tr("Still expecting {total} ({names})", total=_r(exp_total), names=names), "info"))
+                lines.append((tr("This month: {inc} in, {out} in bills", inc=_r(s.month_income),
+                                 out=_r(total)), "info"))
         if s.projected < 0:
             lines.append((tr("After this month's bills you'd be {total} short", total=_r(-s.projected)), "bad"))
         else:
+            if dips:
+                when = f"{ahead.short_on:%d/%m}"
+                lines.append((tr("Short by {total} on {date}, before {name} comes in", total=_r(ahead.short_by),
+                                 date=when, name=ahead.rescue) if ahead.rescue else
+                              tr("Short by {total} on {date}", total=_r(ahead.short_by), date=when), "bad"))
             lines.append((tr("Month should end around {total} once every bill is paid",
                              total=_r(s.projected)), "good"))
 
@@ -506,6 +642,9 @@ class Ledger:
             mood = "bad"
         elif s.projected < 0:
             headline = tr("Heads up: this month ends short.")
+            mood = "bad"
+        elif dips:
+            headline = tr("Heads up: money runs short on {date}.", date=f"{ahead.short_on:%d/%m}")
             mood = "bad"
         elif today_due:
             headline = tr("{name} is due today.", name=today_due[0].supplier)
@@ -518,7 +657,7 @@ class Ledger:
             headline = tr("All calm. You're on track.")
             mood = "good"
         return Brief(label, headline, lines, mood, s.balance, s.projected, safe, days_left,
-                     exp_total, untidy)
+                     exp_total, untidy, ahead.short_on, ahead.rescue)
 
     def monthly(self, months=6, today=None):
         """[(label 'MM/YYYY', income, paid)] for the last `months` months, oldest first."""
@@ -543,13 +682,13 @@ class Ledger:
         return [(f"{mm:02d}/{yy}", inc[(yy, mm)], out[(yy, mm)]) for yy, mm in keys]
 
     # ---------- export ----------
-    def export_xlsx(self, path, title="Scontrino"):
+    def export_xlsx(self, path, title="Synvox"):
         """Bills, Income and Summary sheets in one workbook (overwrites)."""
         from openpyxl import Workbook
         from openpyxl.styles import Alignment, Font, PatternFill
 
-        head_font = Font(bold=True, color="EFEAE0")
-        head_fill = PatternFill("solid", fgColor="0E0D0C")
+        head_font = Font(bold=True, color="F6EECA")
+        head_fill = PatternFill("solid", fgColor="0D1311")
 
         def sheet(ws, headers, rows, widths, money_cols=(), date_cols=()):
             ws.append(headers)

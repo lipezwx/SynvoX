@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
-Name=Scontrino
+Name=Synvox Invoice Extractor
 GenericName=Invoices and personal finance
 Comment=Scan invoices, track bills and income, see your balance
-Exec=scontrino %F
-Icon=scontrino
+Exec=synvox-invoice-extractor %F
+Icon=synvox-invoice-extractor
 Terminal=false
 Categories=Office;Finance;
 MimeType=application/pdf;
 Keywords=invoice;nf;boleto;finance;bills;
-StartupWMClass=Scontrino
+StartupWMClass=SynvoxInvoiceExtractor

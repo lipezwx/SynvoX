@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from scontrino import ai_vision, core  # noqa: E402
+from synvox_invoice import ai_vision, core  # noqa: E402
 from test_core import make_key  # noqa: E402
 
 PIL = pytest.importorskip("PIL")

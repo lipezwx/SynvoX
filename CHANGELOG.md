@@ -1,14 +1,12 @@
 # Changelog
 
-## 2.0.0 (2026-12-11) · Synvox is now Scontrino
+## 2.0.0 (2026-12-11)
 
-**New name, new face.** *Scontrino* (Italian for a till receipt) replaces Synvox. The logo is a brass
-coin, seen a little from above so its milled edge shows, with an embossed cifrão: the S of R$ with its
-two strokes. Money first, with the Italian only in the name. Palette: Nero, Panna and Oro (brass), with Salvia kept for money in and Rosso for problems; much less
-green than 1.x. Bodoni Moda for titles, Great Vibes (a fine hand) for greetings and headings.
+Same Synvox name and look (Ink, Mist and Sage, the two-arc S, Caveat). A short-lived "Scontrino" rebrand
+on `main` was rolled back before any release; everything it added to how the app works stays.
 
 **Bilingual.** Português (Brasil) and English for the whole app, the daily summary and the exported report.
-The first start opens on *Benvenuto* and asks for the language; change it later from the welcome screen or
+The first start opens on *Bem-vindo · Welcome* and asks for the language; change it later from the welcome screen or
 Settings. Stored categories stay language-neutral, so a book opens in either language.
 
 **A reader you can trust**
@@ -31,25 +29,49 @@ Settings. Stored categories stay language-neutral, so a book opens in either lan
   GLM-OCR on Ollama. Retired `qwen2.5-vl…:free` ids are migrated.
 - Research notes: [docs/AI-OCR-RESEARCH.md](docs/AI-OCR-RESEARCH.md).
 
+**Net balance, with a floating dock**
+- The tabs moved from the top to a floating glass dock at the bottom that reads like a sum:
+  **Income − Bills = Net balance**, then **Scan**. The selected pill glides; Bills carries a count
+  (terracotta when something is overdue). `Ctrl+1…4` follow the dock's order.
+- The Overview is now **Net balance**, and the category ring is gone. In its place:
+  - **Rest of the month**: every bill still to pay and every income still to come (including recurring
+    income, on the day it came last month), in date order, with the balance after each one and the
+    month's end at the bottom. If the money would run out on some day before an income lands, that day is
+    flagged, the brief says by how much and which income fixes it, and the headline warns.
+  - **Where the month goes**: each category this month against last month (▲ / ▼ %), as a bar with
+    last month's amount as a tick. Click a category to give it a **monthly limit**; the bar then measures
+    against the limit and turns amber near it and terracotta past it.
+- **Safe to spend per day** no longer only divides the month-end balance by the days left: it is the most you
+  can spend each day without going below zero on any day (for example, before the salary lands).
+- Income dated later this month now counts in the forecast.
+- **Today, at a glance.** The summary card is mostly numbers and shapes now: the date, one headline, three
+  tiles (*Overdue*, *Next 7 days*, *In × Out*; the numbers count up and a click opens those bills) and the
+  month on one line: the days already lived, a breathing dot on today, each bill and income still to come
+  as a dot sized by its amount, and the line in terracotta on the days the balance would be below zero,
+  with how short it gets. Hover a dot to read it; the brief's full sentences are in the headline's tooltip.
+  The starting balance and the report export sit in the balance card.
+
 **Simpler screens**
 - One **Settings** sheet (⚙, `Ctrl+,`) for the reader, local OCR, language, motion and the acrylic window.
   The separate OCR switch on the Scan tab is gone; the *Reader* chip opens Settings.
 - The space name is the space switcher (and the logo goes home): no more *Switch space* button or version
   label in the top bar.
 - No toasts for "AI is reading" / "running OCR": the drop zone says it, with the file name. No overdue toast
-  on opening a space: the Overview headline already says it.
+  on opening a space: the Net balance headline already says it.
 - Scan shows *Details* / *Remove* / *Clear all* only when they apply. Red = missing, amber = unsure.
 
-**Motion everywhere** (all of it off with **Settings → Reduce motion**): a logo coin that spins in and flips on hover, self-writing title
-with a brass nib, cards that rise with overshoot and tilt toward the cursor, golden bokeh on the welcome
-screen, gliding tab pills, pages whose cards rise in sequence, count-up money, a receipt printing while a file
-is read, marching-ants border while dragging, PAGATO / REGISTRATO rubber stamps, sliding toasts, a sheen
-sweep on primary buttons, springy switches, a brass flash on new rows.
+**Motion everywhere**, in the Synvox colours (all of it off with **Settings → Reduce motion**): the logo's S
+draws itself in one stroke, the welcome title writes itself with a sage nib, cards rise with overshoot and
+tilt toward the cursor, soft sage bokeh on the welcome screen, a gliding dock pill, pages whose cards rise in
+sequence, count-up money, a receipt printing while a file is read, marching-ants border while dragging,
+**PAID / ADDED** stamps (PAGO / LANÇADO in Portuguese), sliding toasts, a sheen sweep on primary buttons,
+springy switches, a sage flash on new rows.
 
-**Upgrading from Synvox:** books, settings, learned categories and logs are copied once from the old
-`Synvox/InvoiceExtractor` data folder. The Windows installer replaces the Synvox install (same AppId) and
-removes its shortcuts; the `.deb` replaces the `synvox-invoice-extractor` package. Environment variables are
-now `SCONTRINO_*` (`SYNVOX_AI_KEY` still works).
+**Upgrading:** same data folder, installer ids and package names as 1.x, so 2.0 installs over 1.6 and keeps
+every book and setting. New dependency: `zxing-cpp` (bundled in the installers).
+
+**Builds:** the installer builds no longer need cairo to regenerate the logo (they failed on every system
+while the rebrand was on `main`).
 
 ## 1.6.0 (2026-12-07)
 

@@ -3,12 +3,12 @@ OCR for scanned or image-only PDFs. No GUI code here.
 
 Engines (chosen automatically, best first):
   1. Tesseract with the Portuguese model, if the `tesseract` binary is found
-     (PATH, SCONTRINO_TESSERACT, a bundled copy, or the usual Windows install folders).
+     (PATH, SYNVOX_TESSERACT, a bundled copy, or the usual Windows install folders).
   2. RapidOCR (PaddleOCR models on ONNX Runtime). Pure pip, offline, ships with the installer.
   3. Tesseract without Portuguese (English model only).
 
-Force one with the SCONTRINO_OCR_ENGINE environment variable: tesseract | rapidocr | auto (default).
-Disable OCR completely with SCONTRINO_OCR=0.
+Force one with the SYNVOX_OCR_ENGINE environment variable: tesseract | rapidocr | auto (default).
+Disable OCR completely with SYNVOX_OCR=0.
 """
 import os
 import re
@@ -26,7 +26,7 @@ _engine_checked = False
 
 
 def enabled():
-    return os.environ.get("SCONTRINO_OCR", "1").strip().lower() not in ("0", "false", "no", "off")
+    return os.environ.get("SYNVOX_OCR", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 # ---------------------------------------------------------------
@@ -68,7 +68,7 @@ class TesseractEngine:
 
     @staticmethod
     def find_binary():
-        env = os.environ.get("SCONTRINO_TESSERACT")
+        env = os.environ.get("SYNVOX_TESSERACT")
         if env and os.path.isfile(env):
             return env
         try:                                       # a copy bundled inside the installer
@@ -179,7 +179,7 @@ def get_engine():
     with _lock:
         if _engine_checked:
             return _engine
-        pref = os.environ.get("SCONTRINO_OCR_ENGINE", "auto").strip().lower()
+        pref = os.environ.get("SYNVOX_OCR_ENGINE", "auto").strip().lower()
         tess = None
         candidates = []
         if pref in ("auto", "tesseract"):

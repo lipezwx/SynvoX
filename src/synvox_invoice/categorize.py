@@ -1,5 +1,5 @@
 """
-scontrino.categorize
+synvox_invoice.categorize
 Smart categories for bills and income, in two layers:
 
   1. learned: what you chose before for the same name wins (see Ledger.suggest_category);

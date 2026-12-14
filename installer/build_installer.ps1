@@ -1,14 +1,14 @@
 <#
-  Builds the Windows installer for Scontrino.
+  Builds the Windows installer for Synvox Invoice Extractor.
 
   Usage (PowerShell, from anywhere):
-      .\installer\build_installer.ps1              # version read from src\scontrino\__init__.py
+      .\installer\build_installer.ps1              # version read from src\synvox_invoice\__init__.py
       .\installer\build_installer.ps1 -SkipTests   # faster
       .\installer\build_installer.ps1 -Clean       # rebuild the virtual environment from scratch
 
   Needs: Python 3.12 (3.10-3.12 work; 3.13+ has no RapidOCR/ONNX wheels yet)
          Inno Setup 6.3+  (winget install JRSoftware.InnoSetup)
-  Output: installer\Output\Scontrino-Setup-<version>.exe
+  Output: installer\Output\Synvox-Invoice-Extractor-Setup-<version>.exe
 #>
 param([string]$Version = "", [switch]$SkipTests, [switch]$Clean)
 $ErrorActionPreference = "Stop"
@@ -25,10 +25,10 @@ function Run($what) {
 
 # ---------- version ----------
 if (-not $Version) {
-    $init = Get-Content "src\scontrino\__init__.py" -Raw
+    $init = Get-Content "src\synvox_invoice\__init__.py" -Raw
     if ($init -match '__version__\s*=\s*"([^"]+)"') { $Version = $Matches[1] } else { Fail "can't read __version__" }
 }
-Write-Host "Scontrino $Version" -ForegroundColor Green
+Write-Host "Synvox Invoice Extractor $Version" -ForegroundColor Green
 
 # ---------- 1. Python 3.10-3.12 ----------
 Step 1 "Finding Python 3.12"
@@ -72,13 +72,13 @@ Run { & $vpy scripts\make_assets.py }
 # ---------- 5. app bundle ----------
 Step 5 "Bundling the app with PyInstaller (a few minutes)"
 foreach ($d in "build", "dist") { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
-Run { & $vpy -m PyInstaller installer\scontrino.spec --noconfirm --clean --log-level WARN }
-$appExe = "dist\Scontrino\Scontrino.exe"
+Run { & $vpy -m PyInstaller installer\synvox.spec --noconfirm --clean --log-level WARN }
+$appExe = "dist\SynvoxInvoiceExtractor\SynvoxInvoiceExtractor.exe"
 if (-not (Test-Path $appExe)) { Fail "PyInstaller did not produce $appExe" }
 
 # ---------- 6. smoke test the bundle ----------
 Step 6 "Smoke-testing the built app"
-$report = "dist\Scontrino\selftest.txt"
+$report = "dist\SynvoxInvoiceExtractor\selftest.txt"
 if (Test-Path $report) { Remove-Item $report }
 $proc = Start-Process -FilePath $appExe -ArgumentList "--selftest" -PassThru
 $done = $proc.WaitForExit(180000)
@@ -97,8 +97,8 @@ if (-not $iscc) {
               "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
 if (-not $iscc) { Fail "Inno Setup 6 not found. Install it with:  winget install JRSoftware.InnoSetup" }
-Run { & $iscc /Q "/DAppVersion=$Version" installer\scontrino.iss }
+Run { & $iscc /Q "/DAppVersion=$Version" installer\synvox.iss }
 
-$out = Resolve-Path "installer\Output\Scontrino-Setup-$Version.exe"
+$out = Resolve-Path "installer\Output\Synvox-Invoice-Extractor-Setup-$Version.exe"
 $mb = [math]::Round((Get-Item $out).Length / 1MB, 1)
 Write-Host "`nDone: $out ($mb MB)" -ForegroundColor Green
