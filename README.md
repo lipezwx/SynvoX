@@ -9,21 +9,25 @@
   and your bills, income and balance keep themselves. Company or personal, in Português or English.
 </p>
 
-<p align="center"><a href="https://github.com/lipezwx/SynvoX/releases/latest"><b>⬇️ Download</b></a> · v2.0.0 · Windows · macOS · Linux · Free · Open source · No account · Works offline</p>
+<p align="center"><a href="https://github.com/lipezwx/SynvoX/releases/latest"><b>⬇️ Download</b></a> · v2.1.0 · Windows · macOS · Linux · Free · Open source · No account · Works offline</p>
 
 <p align="center">
   <img src="docs/welcome.png" alt="Synvox welcome screen: handwritten Bem-vindo ao Synvox, Company or Personal" width="860">
 </p>
 
-> **New in 2.0:** Português (Brasil) or English for the whole app, a **Net balance** page that walks you
-> through the rest of the month (and warns before money runs short), a floating dock, a reader that checks
-> the AI against barcodes and check digits, taxes and installments read from every document, a Details
-> sheet, one Settings sheet, and a lot more motion. Same Synvox look. See the [changelog](CHANGELOG.md) and the
-> [AI + OCR research](docs/AI-OCR-RESEARCH.md) behind the reader.
+> **New in 2.1:** the 1.7 work is in. **Today's suggestion** on the Net balance page: one concrete thing to do
+> today, written once a day by your AI model (in Português or English; it only sees totals) or by Synvox's own
+> rules. **Inter** is bundled so the app looks the same on Windows, macOS and Linux, with figures that line up,
+> and captions and secondary text are brighter.
+>
+> **2.0** brought Português (Brasil) or English for the whole app, the **Net balance** page that walks you
+> through the rest of the month (and warns before money runs short), the floating dock, a reader that checks
+> the AI against barcodes and check digits, taxes and installments from every document, a Details sheet and one
+> Settings sheet. See the [changelog](CHANGELOG.md) and the [AI + OCR research](docs/AI-OCR-RESEARCH.md).
 
 <p align="center">
   <img src="docs/welcome-language.png" alt="First run: choose Português or English" width="420">
-  <img src="docs/overview.png" alt="Net balance: today in words, the rest of the month with the balance after each bill, categories against last month" width="420">
+  <img src="docs/overview.png" alt="Net balance: today at a glance, today's suggestion, the rest of the month with the balance after each bill, categories against last month" width="420">
 </p>
 <p align="center">
   <img src="docs/scan.png" alt="Scan: drop zone, reader chip, review table with amber cells for unsure values" width="420">
@@ -56,7 +60,7 @@ which reads like the sum it stands for: **Income − Bills = Net balance**, then
 |---|---|
 | **Income** | What came in. *Repeats every month* feeds the forecast. |
 | **Bills** | What you owe: *Overdue*, *Due soon*, *Open*, *Paid*, with counts on the filter pills (and on the dock). *Mark paid* lands a **PAID** stamp (**PAGO** in Portuguese). |
-| **Net balance** | **Today** at a glance: the date, one headline, three tiles (**overdue**, **next 7 days**, **in × out** this month; click one to open those bills) and the month on one line, with today, every bill and income still to come and the days you'd be in the red (hover a dot to read it). Next to it, your **net balance** and what you can **safely spend per day** (worked out so you never go below zero on any day, not just at the end of the month). **Rest of the month**: every bill still to pay and every income still to come, in date order, with your balance after each one; the day money would run short is flagged before it happens. **Where the month goes**: each category against last month (▲ / ▼), and an optional **monthly limit** per category (click it): the bar turns amber near the limit and terracotta past it. |
+| **Net balance** | **Today** at a glance: the date, one headline, three tiles (**overdue**, **next 7 days**, **in × out** this month; click one to open those bills) and the month on one line, with today, every bill and income still to come and the days you'd be in the red (hover a dot to read it). Next to it, your **net balance** and what you can **safely spend per day** (worked out so you never go below zero on any day, not just at the end of the month). **Today's suggestion**: one thing to do today, from your AI model once a day or from Synvox's rules. **Rest of the month**: every bill still to pay and every income still to come, in date order, with your balance after each one; the day money would run short is flagged before it happens. **Where the month goes**: each category against last month (▲ / ▼), and an optional **monthly limit** per category (click it): the bar turns amber near the limit and terracotta past it. |
 | **Scan** | Drop PDFs, review, then **Add to bills** (installments become one bill each) or, in Company mode, **Export XLSX** to the *Contas a Pagar* model. |
 
 Personal books take entries typed by hand (**＋ New**); company books only take what has a document.
@@ -94,6 +98,10 @@ Free model lists change often: the model box is editable and ↻ asks the server
 With a cloud provider the page images are sent to it; use Ollama to keep everything local. The key is
 saved in `ai_settings.json` in your data folder; set `SYNVOX_AI_KEY` instead if you prefer.
 
+The same model can write **today's suggestion** on the Net balance page, once a day per space (cached in
+`daily_tip.json`). It is sent a short list of totals and categories only: no names of people or suppliers,
+no notes, no documents. If it can't answer, Synvox's own rules write the suggestion.
+
 ### Local OCR
 
 Scanned PDFs are read offline with **Tesseract** (Portuguese model, if installed) or the bundled
@@ -128,7 +136,7 @@ Open the [latest release](https://github.com/lipezwx/SynvoX/releases/latest):
 | **Linux** Debian / Ubuntu | `synvox-invoice-extractor_<version>_amd64.deb` | `sudo apt install ./synvox-invoice-extractor_<version>_amd64.deb` |
 | **Linux** any distro | `Synvox-Invoice-Extractor-<version>-x86_64.AppImage` | `chmod +x` and run (needs `libfuse2`). |
 
-**Coming from 1.x?** Nothing to do: 2.0 uses the same data folder, books and settings.
+**Coming from 1.x or 2.0?** Nothing to do: 2.1 uses the same data folder, books and settings.
 
 ## Run from source
 
@@ -168,12 +176,13 @@ src/synvox_invoice/
   ai_vision.py   vision-model reader: providers, JSON schema, confidence, second look
   ocr.py         Tesseract / RapidOCR, page rendering
   finance.py     ledger: bills (with installments), income, balance, forecast, daily brief, report
+  daily_tip.py   today's suggestion: AI model once a day, or local rules; cached per space and language
   categorize.py  smart categories for Brazilian bills and income
   i18n.py        tr() / trn(); i18n_pt.py holds the Português (Brasil) strings
   app.py         window, logo, glass widgets, motion helpers, scan tab, settings and details sheets
   finance_ui.py  welcome (language + space), floating dock, entry sheet, Bills / Income / Net balance
-  theme.py       palette (Ink, Mist, Sage), Caveat, motion switch, stylesheet
-  assets/        logo, icon (svg/png/ico/icns), combo-box chevron, Caveat handwriting font (SIL OFL)
+  theme.py       palette (Ink, Mist, Sage), Inter + Caveat, motion switch, stylesheet
+  assets/        logo, icon (svg/png/ico/icns), combo-box chevron, Inter and Caveat fonts (SIL OFL)
 scripts/         make_assets.py (logo, icons, installer art), screenshots.py (README images)
 docs/            BRAND.md, AI-OCR-RESEARCH.md, screenshots (pt) and docs/en
 ```
@@ -192,9 +201,10 @@ New UI text goes through `tr("English text")`; `tests/test_i18n.py` fails until 
 
 ## Brand
 
-Ink, Mist and Sage, monochrome with a faint green cast; the two-arc S in a rounded frame; Caveat for the
-handwritten touches. See [docs/BRAND.md](docs/BRAND.md).
+Ink, Mist and Sage, monochrome with a faint green cast; the two-arc S in a rounded frame; Inter for the
+interface and Caveat for the handwritten touches. See [docs/BRAND.md](docs/BRAND.md).
 
 ## License
 
-[MIT](LICENSE). Bundled font: Caveat, SIL Open Font License (see `assets/Caveat-OFL.txt`).
+[MIT](LICENSE). Bundled fonts: Inter and Caveat, SIL Open Font License (see `assets/Inter-OFL.txt` and
+`assets/Caveat-OFL.txt`).
