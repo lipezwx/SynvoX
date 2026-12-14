@@ -382,6 +382,18 @@ PT = {
     "yes": "sim",
 
     # ---- overview ----
+    # today at a glance
+    "OVERDUE": "VENCIDAS",
+    "NEXT 7 DAYS": "EM 7 DIAS",
+    "IN × OUT": "ENTRA × SAI",
+    "None": "Nenhuma",
+    "Nothing overdue": "Nada vencido",
+    "{n} bill due in the next 7 days · {total}": "{n} conta vence nos próximos 7 dias · {total}",
+    "{n} bills due in the next 7 days · {total}": "{n} contas vencem nos próximos 7 dias · {total}",
+    "MONTH ENDS": "FIM DO MÊS",
+    "today {day}": "hoje {day}",
+    "{date}: {total}": "{date}: {total}",
+    "balance after: {total}": "saldo depois: {total}",
     "NET BALANCE": "SALDO LÍQUIDO",
     "What you have today: starting balance + income received − bills paid":
         "O que você tem hoje: saldo inicial + receitas recebidas − contas pagas",

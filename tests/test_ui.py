@@ -91,6 +91,12 @@ def test_dock_and_net_balance(window):
     dock.set_index(fui.T_OVERVIEW)
 
     page = window.overview_page
+    tiles = page.today
+    assert tiles.t_over.count == 1 and tiles.t_week.count == 0
+    tiles.t_over.click()                                           # the tile opens Bills, filtered
+    assert dock.index() == fui.T_BILLS
+    assert fui.FILTERS[window.bills_page.filter.index()] == finance.OVERDUE
+    dock.set_index(fui.T_OVERVIEW)
     rows = [page.cats.itemAt(i).widget() for i in range(page.cats.count())]
     groceries = next(r for r in rows if isinstance(r, fui.CategoryRow) and r.item.category == "Groceries")
     page._edit_limit(groceries)

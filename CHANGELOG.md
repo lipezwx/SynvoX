@@ -44,8 +44,12 @@ Settings. Stored categories stay language-neutral, so a book opens in either lan
 - **Safe to spend per day** no longer only divides the month-end balance by the days left: it is the most you
   can spend each day without going below zero on any day (for example, before the salary lands).
 - Income dated later this month now counts in the forecast.
-- The daily brief is shorter: what's due when, what's still expected and where the money goes have their
-  own cards now. The starting balance and the report export sit in the balance card.
+- **Today, at a glance.** The summary card is mostly numbers and shapes now: the date, one headline, three
+  tiles (*Overdue*, *Next 7 days*, *In × Out*; the numbers count up and a click opens those bills) and the
+  month on one line: the days already lived, a breathing dot on today, each bill and income still to come
+  as a dot sized by its amount, and the line in terracotta on the days the balance would be below zero,
+  with how short it gets. Hover a dot to read it; the brief's full sentences are in the headline's tooltip.
+  The starting balance and the report export sit in the balance card.
 
 **Simpler screens**
 - One **Settings** sheet (⚙, `Ctrl+,`) for the reader, local OCR, language, motion and the acrylic window.

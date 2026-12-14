@@ -1880,6 +1880,7 @@ class App(QWidget):
         self.income_page = fui.IncomePage(self.ledger, mode, note)
         self.overview_page.go_bills.connect(lambda: self.tabs.set_index(fui.T_BILLS))
         self.overview_page.go_income.connect(lambda: self.tabs.set_index(fui.T_INCOME))
+        self.overview_page.show_bills.connect(self._show_bills)
         self.overview_page.btn_xlsx.clicked.connect(self.export_report)
         self.bills_page.go_scan.connect(lambda: self.tabs.set_index(fui.T_SCAN))
         for k, pg in enumerate((self.overview_page, self.bills_page, self.income_page)):
@@ -1911,6 +1912,12 @@ class App(QWidget):
         self.setFocus(Qt.OtherFocusReason)       # no stray keyboard ring after the page swap
         stagger_in([self.title_sw, self.btn_new, self.tabs], 0, 60, 380, 10)
         self._enter_page(self.tab_stack.currentWidget(), 160)
+
+    def _show_bills(self, status):
+        """Bills, already filtered (a tile on Net balance was clicked)."""
+        fui = self._fui
+        self.bills_page.filter.set_index(fui.FILTERS.index(status), emit=False, animate=False)
+        self.tabs.set_index(fui.T_BILLS)
 
     def new_entry(self, kind):
         if self.ledger:

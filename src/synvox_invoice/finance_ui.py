@@ -14,7 +14,7 @@ import os
 import time
 from datetime import date, timedelta
 
-from PySide6.QtCore import (QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer, QUrl,
+from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer, QUrl,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence,
                            QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient,
@@ -22,7 +22,7 @@ from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QIcon,
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QButtonGroup, QComboBox,
                                QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QScrollArea,
-                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QTableWidget, QTableWidgetItem, QToolTip, QVBoxLayout, QWidget)
 
 from . import core, finance, i18n
 from .app import (GlassButton, GlassCard, HoverMixin, RowDelegate, SidePanel, Switch, fade_in,
@@ -1958,37 +1958,442 @@ class Metric(QWidget):
         self._count.start()
 
 
-class TodayCard(GlassCard):
-    """The daily summary: today's date in handwriting, one headline and a few plain lines."""
+def money_short(v):
+    """Whole reais, for numbers read at a glance: 'R$ 1.678', '−R$ 624'."""
+    n = int(abs(v) + 0.5)                      # half up, like a till (Python's round() goes to even)
+    text = "R$ " + f"{n:,}".replace(",", ".")
+    return ("−" + text) if v < -0.5 else text
+
+
+def tile_icon(p, kind, c, r, color):
+    """Small line icons centred on c: alert (!), check, clock, flow (in and out arrows)."""
+    p.save()
+    pen = QPen(color, 1.9)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.NoBrush)
+    x, y = c.x(), c.y()
+    if kind == "alert":
+        p.drawLine(QPointF(x, y - r * 0.5), QPointF(x, y + r * 0.12))
+        p.setBrush(color)
+        p.setPen(Qt.NoPen)
+        p.drawEllipse(QPointF(x, y + r * 0.48), 1.4, 1.4)
+    elif kind == "check":
+        path = QPainterPath()
+        path.moveTo(x - r * 0.45, y + r * 0.02)
+        path.lineTo(x - r * 0.12, y + r * 0.34)
+        path.lineTo(x + r * 0.48, y - r * 0.32)
+        p.drawPath(path)
+    elif kind == "clock":
+        p.drawEllipse(c, r * 0.58, r * 0.58)
+        p.drawLine(QPointF(x, y), QPointF(x, y - r * 0.34))
+        p.drawLine(QPointF(x, y), QPointF(x + r * 0.26, y + r * 0.14))
+    else:                                         # flow: in (down, left) and out (up, right)
+        for dx, up in ((-r * 0.26, False), (r * 0.26, True)):
+            top, bot = y - r * 0.48, y + r * 0.48
+            p.drawLine(QPointF(x + dx, top), QPointF(x + dx, bot))
+            tip = top if up else bot
+            k = 1 if up else -1
+            p.drawLine(QPointF(x + dx - r * 0.2, tip + k * r * 0.22), QPointF(x + dx, tip))
+            p.drawLine(QPointF(x + dx + r * 0.2, tip + k * r * 0.22), QPointF(x + dx, tip))
+    p.restore()
+
+
+class StatTile(HoverMixin, QAbstractButton):
+    """One status of the day, number first: a coloured icon, two words, a big value and a count.
+    The value counts up when it changes; hover lifts the tile; a click opens what's behind it."""
+
+    def __init__(self, caption, icon):
+        super().__init__()
+        self.caption, self.icon = caption, icon
+        self.setFixedHeight(px(64))
+        self.setMinimumWidth(px(130))
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self._init_hover()
+        self.tone, self.count, self.value, self.empty = SOFT, 0, 0.0, ""
+        self.ins = self.outs = 0.0
+        self._shown = 0.0
+        self._grow = 1.0
+        self._anim = QVariantAnimation(self)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.valueChanged.connect(self._step)
+
+    def _step(self, v):
+        self._grow = float(v)
+        self._shown = self._from + (self.value - self._from) * self._grow
+        self.update()
+
+    def _animate(self, start):
+        self._from = start
+        self._anim.stop()
+        if not ms(1):
+            self._step(1.0)
+            return
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.setDuration(900)
+        self._anim.start()
+
+    def set_money(self, amount, count, tone, empty, icon=None, tip=""):
+        start = self._shown
+        self.value, self.count, self.tone, self.empty = amount, count, tone, empty
+        if icon:
+            self.icon = icon
+        self.setToolTip(tip)
+        self._animate(start)
+
+    def set_flow(self, ins, outs, tip=""):
+        self.ins, self.outs, self.tone = ins, outs, SAGE
+        self.value = ins - outs
+        self.setToolTip(tip)
+        self._animate(0.0)
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        h = self._hover
+        rect = QRectF(self.rect()).adjusted(1, 3 - 2 * h, -1, -1 - 2 * h)
+        if self.isDown():
+            c = rect.center()
+            p.translate(c)
+            p.scale(0.97, 0.97)
+            p.translate(-c)
+        r = 20
+        narrow = rect.width() < px(190)            # small windows: smaller icon and number
+        ir = 12 if narrow else 17
+        path = QPainterPath()
+        path.addRoundedRect(rect, r, r)
+        p.fillPath(path, rgba(CREAM, 9 + 10 * h))
+        icon_c = QPointF(rect.left() + (21 if narrow else 30), rect.center().y())
+        glow = QRadialGradient(icon_c, rect.height() * 1.25)
+        glow.setColorAt(0, rgba(self.tone, 50 + 30 * h))
+        glow.setColorAt(1, rgba(self.tone, 0))
+        p.fillPath(path, glow)
+        p.setPen(glass_edge(rect, h, top=56, bottom=14))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(rect, r, r)
+        if self._kb_focus:
+            focus_ring(p, rect, r)
+
+        p.setPen(Qt.NoPen)
+        p.setBrush(rgba(self.tone, 46 + 20 * h))
+        p.drawEllipse(icon_c, ir, ir)
+        tile_icon(p, self.icon, icon_c, ir, mix(self.tone, CREAM_HI, 0.15))
+        if self.count:                             # the count sits on the icon, like the dock's badge
+            t = str(self.count) if self.count < 10 else "9+"
+            f_b = font(11, QFont.Bold)
+            bw = max(18, QFontMetrics(f_b).horizontalAdvance(t) + 9)
+            br = QRectF(icon_c.x() + ir * 0.2, icon_c.y() - ir - 6, bw, 18)
+            p.setPen(QPen(mix(INK, CREAM, 0.1), 2))
+            p.setBrush(self.tone)
+            p.drawRoundedRect(br, 9, 9)
+            p.setPen(INK)
+            p.setFont(f_b)
+            p.drawText(br, Qt.AlignCenter, t)
+
+        x = rect.left() + (45 if narrow else 62)
+        right = rect.right() - (8 if narrow else 14)
+        f_cap = font(T_CAPTION - 1, QFont.DemiBold)
+        p.setFont(f_cap)
+        p.setPen(MUTED)
+        cap_w = right - x
+        p.drawText(QRectF(x, rect.top() + 7, max(0, cap_w), 18), Qt.AlignVCenter | Qt.AlignLeft,
+                   QFontMetrics(f_cap).elidedText(self.caption, Qt.ElideRight, int(max(0, cap_w))))
+
+        if self.icon == "flow":                    # two bars on one scale: what came in, what goes out
+            top = max(self.ins, self.outs, 1.0)
+            f_v = font(T_CAPTION, QFont.Bold)
+            p.setFont(f_v)
+            lw = max(QFontMetrics(f_v).horizontalAdvance(money_short(v)) for v in (self.ins, self.outs))
+            bar_w = right - x - lw - 10
+            for k, (v, color) in enumerate(((self.ins, OK_GREEN),
+                                            (self.outs, DANGER if self.outs > self.ins else CREAM))):
+                y = rect.top() + 27 + k * 16
+                if bar_w > 10:
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(rgba(CREAM, 16))
+                    p.drawRoundedRect(QRectF(x, y + 4, bar_w, 6), 3, 3)
+                    p.setBrush(color)
+                    p.drawRoundedRect(QRectF(x, y + 4, max(6.0, bar_w * v / top * self._grow), 6), 3, 3)
+                p.setPen(color)
+                p.drawText(QRectF(right - lw - 2, y - 2, lw + 2, 18), Qt.AlignVCenter | Qt.AlignRight,
+                           money_short(v))
+            return
+
+        if self.count:
+            p.setPen(CREAM)
+            text = money_short(self.value)        # sized on the final value, so it doesn't jump
+        else:
+            p.setPen(self.tone)
+            text = self.empty
+        size = 21
+        while size > 14 and QFontMetrics(font(size, QFont.Bold)).horizontalAdvance(text) > right - x:
+            size -= 1                              # shrink to fit rather than cut the number
+        f_val = font(size, QFont.Bold)
+        p.setFont(f_val)
+        if self.count:
+            text = money_short(self._shown)
+        p.drawText(QRectF(x, rect.top() + 24, right - x, 30), Qt.AlignVCenter | Qt.AlignLeft,
+                   QFontMetrics(f_val).elidedText(text, Qt.ElideRight, int(right - x)))
+
+
+class MonthStrip(QWidget):
+    """The month on one line: day 1 to the last day, the part already lived filled in, a pulsing dot on
+    today, every bill (light) and income (green) still to come as a dot on its day, sized by the amount,
+    and the stretch where the balance would be below zero in terracotta. Hover a dot to read it."""
 
     def __init__(self):
         super().__init__()
-        left = QVBoxLayout(self)
-        left.setContentsMargins(px(28), 10, px(28), 12)
-        left.setSpacing(3)
-        self.date = hand_label("", 31)
-        left.addWidget(self.date)
-        self.headline = QLabel("")
-        self.headline.setFont(font(T_TITLE, QFont.Bold))
-        self.headline.setWordWrap(True)
-        left.addWidget(self.headline)
-        left.addSpacing(2)
-        self.lines = QLabel("")
-        self.lines.setTextFormat(Qt.RichText)
-        self.lines.setFont(font(T_BODY))
-        self.lines.setWordWrap(True)
-        left.addWidget(self.lines)
-        left.addStretch()
+        self.setMouseTracking(True)
+        self.setFixedHeight(px(44))
+        self.today = date.today()
+        self.days = []                 # [(date, [Flow])] with something happening that day
+        self.red = None                # (from, to) dates where the balance is below zero
+        self.short_by = 0.0
+        self.after, self.start = {}, 0.0
+        self.end = 0.0
+        self.month_end = self.today
+        self._hover = None
+        self._grow = 1.0
+        self._pulse = 0.0
+        self._anim = QVariantAnimation(self)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.setDuration(900)
+        self._anim.valueChanged.connect(lambda v: (setattr(self, "_grow", float(v)), self.update()))
+        self._beat = QVariantAnimation(self)
+        self._beat.setStartValue(0.0)
+        self._beat.setEndValue(1.0)
+        self._beat.setDuration(2400)
+        self._beat.setLoopCount(-1)
+        self._beat.valueChanged.connect(lambda v: (setattr(self, "_pulse", float(v)), self.update()))
 
-    def set(self, b):
+    def set_data(self, ahead, today):
+        self.today, self.month_end, self.end = today, ahead.month_end, ahead.end
+        by_day = {}
+        for f in ahead.flows:
+            by_day.setdefault(f.when, []).append(f)
+        self.days = sorted(by_day.items())
+        self.red = None
+        self.short_by = ahead.short_by
+        if ahead.short_on:
+            back = next((f.when for f in ahead.flows if f.when >= ahead.short_on and f.after >= 0), None)
+            self.red = (ahead.short_on, back or ahead.month_end)
+        # balance at the end of each day with movements, to colour the line ahead
+        self.after = {d: fl[-1].after for d, fl in self.days}
+        self.start = ahead.start
+        self._grow = 1.0
+        if ms(1):
+            self._anim.start()
+            if self._beat.state() != QAbstractAnimation.Running:
+                self._beat.start()
+        self.update()
+
+    def hideEvent(self, e):
+        self._beat.stop()
+        super().hideEvent(e)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if ms(1) and self._beat.state() != QAbstractAnimation.Running:
+            self._beat.start()
+
+    # geometry
+    def _end_block(self):
+        f = font(T_BODY + 1, QFont.Bold)
+        return max(QFontMetrics(f).horizontalAdvance(money_short(self.end)),
+                   QFontMetrics(font(T_CAPTION - 2, QFont.DemiBold)).horizontalAdvance(tr("MONTH ENDS"))) + 4
+
+    def _x(self, d):
+        x0, x1 = 10.0, self.width() - self._end_block() - 26.0
+        n = max(1, self.month_end.day - 1)
+        return x0 + (x1 - x0) * (d.day - 1) / n
+
+    def _radius(self, flows, biggest):
+        v = max(abs(f.amount) for f in flows)
+        return 3.5 + 4.5 * math.sqrt(v / biggest) if biggest else 4.0
+
+    def mouseMoveEvent(self, e):
+        x = e.position().x()
+        best, dist = None, 12.0
+        for d, flows in self.days:
+            dd = abs(self._x(d) - x)
+            if dd < dist:
+                best, dist = d, dd
+        if best != self._hover:
+            self._hover = best
+            self.update()
+        if best is None:
+            QToolTip.hideText()
+            return
+        flows = dict(self.days)[best]
+        lines = [f"{best:%d/%m}"]
+        for f in flows:
+            sign = "+ " if f.kind == finance.INCOME_KIND else "− "
+            lines.append(f"{f.name}  {sign}{money(abs(f.amount))}")
+        lines.append(tr("balance after: {total}", total=money(flows[-1].after)))
+        QToolTip.showText(e.globalPosition().toPoint(), "\n".join(lines), self)
+
+    def leaveEvent(self, e):
+        self._hover = None
+        self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        y = 17.0
+        x0, x_today = self._x(self.today.replace(day=1)), self._x(self.today)
+        x1 = self._x(self.month_end)
+        g = self._grow
+
+        # track, the part of the month already lived, and the red stretch
+        p.setPen(Qt.NoPen)
+        p.setBrush(rgba(CREAM, 18))
+        p.drawRoundedRect(QRectF(x0 - 3, y - 3, x1 - x0 + 6, 6), 3, 3)
+        lived = QLinearGradient(x0, 0, x_today, 0)
+        lived.setColorAt(0, rgba(SAGE, 40))
+        lived.setColorAt(1, rgba(SAGE, 190))
+        p.setBrush(lived)
+        p.drawRoundedRect(QRectF(x0 - 3, y - 3, (x_today - x0) * g + 6, 6), 3, 3)
+        # ahead of today the line is terracotta on the days the balance would be below zero
+        bal, d0 = self.start, self.today
+        stops = [d for d, _fl in self.days if d > self.today] + [self.month_end]
+        if self.today in self.after:
+            bal = self.after[self.today]
+        for d1 in stops:
+            if bal < 0:
+                a, b = self._x(d0), self._x(d1)
+                p.setBrush(rgba(DANGER, 220))
+                p.drawRoundedRect(QRectF(a - 1, y - 4, max(8.0, (b - a) * g + 2), 8), 4, 4)
+            bal = self.after.get(d1, bal)
+            d0 = d1
+
+        # today: a dot that breathes
+        halo = 9 + 7 * self._pulse
+        p.setBrush(rgba(CREAM, 70 * (1 - self._pulse)))
+        p.drawEllipse(QPointF(x_today, y), halo, halo)
+        p.setBrush(CREAM)
+        p.drawEllipse(QPointF(x_today, y), 5.5, 5.5)
+
+        # what's still to come: a dot per day on the line, sized by the amount (bills light, terracotta
+        # when late; income green). Today's sit beside the today dot; a bill and an income on the
+        # same day sit side by side.
+        biggest = max((abs(f.amount) for _d, fl in self.days for f in fl), default=0)
+        for k, (d, flows) in enumerate(self.days):
+            appear = max(0.0, min(1.0, g * 1.6 - k * 0.08))
+            if appear <= 0:
+                continue
+            x = self._x(d)
+            bills = [f for f in flows if f.kind != finance.INCOME_KIND]
+            ins = [f for f in flows if f.kind == finance.INCOME_KIND]
+            on = d == self._hover
+            sinks = any(f.late for f in bills) or (bills and flows[-1].after < 0)   # late, or into the red
+            for group, side, color in ((bills, -1, DANGER if sinks else CREAM), (ins, 1, OK_GREEN)):
+                if not group:
+                    continue
+                rad = self._radius(group, biggest) * appear * (1.25 if on else 1.0)
+                if d == self.today:
+                    cx = x + side * (6.5 + rad)
+                elif bills and ins:
+                    cx = x + side * rad * 0.7
+                else:
+                    cx = x
+                p.setPen(QPen(rgba(INK, 230), 2))
+                p.setBrush(color)
+                p.drawEllipse(QPointF(cx, y), rad, rad)
+
+        # labels under the line: 1, today, the last day, and how short it gets where it turns red
+        f_d = font(T_CAPTION - 1, QFont.DemiBold)
+        fm = QFontMetrics(f_d)
+        p.setFont(f_d)
+        ly = y + 11
+        tw = fm.horizontalAdvance(tr("today {day}", day=self.today.day)) + 4
+        taken = [(x_today - tw / 2, x_today + tw / 2)]
+        p.setPen(CREAM)
+        p.drawText(QRectF(x_today - tw / 2, ly, tw, 16), Qt.AlignCenter, tr("today {day}", day=self.today.day))
+        if self.red:
+            t = tr("{date}: {total}", date=f"{self.red[0]:%d/%m}", total=money_short(-self.short_by))
+            w = fm.horizontalAdvance(t) + 4
+            x = max(self._x(self.red[0]) - w / 2, taken[0][1] + 8)
+            p.setPen(DANGER)
+            p.drawText(QRectF(x, ly, w, 16), Qt.AlignCenter, t)
+            taken.append((x, x + w))
+        for d in (self.today.replace(day=1), self.month_end):
+            t = str(d.day)
+            w = fm.horizontalAdvance(t) + 4
+            a = self._x(d) - w / 2
+            if any(a < hi + 6 and a + w > lo - 6 for lo, hi in taken):
+                continue
+            p.setPen(MUTED)
+            p.drawText(QRectF(a, ly, w, 16), Qt.AlignCenter, t)
+
+        # where the month ends
+        bw = self._end_block()
+        bx = self.width() - bw - 2
+        p.setPen(MUTED)
+        p.setFont(font(T_CAPTION - 2, QFont.DemiBold))
+        p.drawText(QRectF(bx, 0, bw, 14), Qt.AlignRight | Qt.AlignVCenter, tr("MONTH ENDS"))
+        p.setPen(DANGER if self.end < 0 else OK_GREEN)
+        p.setFont(font(T_BODY + 1, QFont.Bold))
+        p.drawText(QRectF(bx, 13, bw, 24), Qt.AlignRight | Qt.AlignVCenter, money_short(self.end))
+
+
+class TodayCard(GlassCard):
+    """Today at a glance, with as few words as possible: the date in handwriting and one headline,
+    three tiles (overdue, due in the next 7 days, in × out this month) and the month on one line.
+    The brief's full sentences are in the headline's tooltip."""
+    show_bills = Signal(str)          # a bill status to filter by
+    show_income = Signal()
+
+    def __init__(self):
+        super().__init__()
+        col = QVBoxLayout(self)
+        col.setContentsMargins(px(24), 8, px(24), 10)
+        col.setSpacing(4)
+        self.date = hand_label("", 30)
+        col.addWidget(self.date)
+        self.headline = QLabel("")
+        self.headline.setFont(font(T_TITLE - 2, QFont.Bold))
+        self.headline.setWordWrap(True)
+        col.addWidget(self.headline)
+        col.addSpacing(4)
+        tiles = QHBoxLayout()
+        tiles.setSpacing(10)
+        self.t_over = StatTile(tr("OVERDUE"), "alert")
+        self.t_week = StatTile(tr("NEXT 7 DAYS"), "clock")
+        self.t_flow = StatTile(tr("IN × OUT"), "flow")
+        self.t_over.clicked.connect(lambda: self.show_bills.emit(finance.OVERDUE))
+        self.t_week.clicked.connect(lambda: self.show_bills.emit(finance.DUE_SOON))
+        self.t_flow.clicked.connect(self.show_income.emit)
+        for t in (self.t_over, self.t_week, self.t_flow):
+            tiles.addWidget(t, 1)
+        col.addLayout(tiles)
+        col.addSpacing(8)
+        self.strip = MonthStrip()
+        col.addWidget(self.strip)
+
+    def set(self, b, s, month_out, ahead, today):
         self.date.setText(b.date_label)
         self.headline.setText(b.headline)
         self.headline.setStyleSheet(f"color: {(CREAM if b.mood in ('good', 'info') else MOOD_COLOR[b.mood]).name()};")
-        rows = []
-        for text, tone in b.lines:
-            rows.append(f"<span style='color:{MOOD_COLOR[tone].name()}'>●</span>&nbsp;&nbsp;"
-                        f"<span style='color:{SOFT.name()}'>{text}</span>")
-        self.lines.setText("<div style='line-height:135%'>" + "<br>".join(rows) + "</div>")
+        self.headline.setToolTip("\n".join("·  " + t for t, _tone in b.lines))
+        over = [t for t, tone in b.lines if tone == "bad"]
+        self.t_over.set_money(s.overdue_total, s.overdue_count, DANGER if s.overdue_count else OK_GREEN,
+                              tr("None"), "alert" if s.overdue_count else "check",
+                              over[0] if s.overdue_count and over else tr("Nothing overdue"))
+        self.t_week.set_money(s.due_soon_total, s.due_soon_count, AMBER if s.due_soon_count else OK_GREEN,
+                              tr("None"), "clock",
+                              trn("{n} bill due in the next 7 days · {total}",
+                                  "{n} bills due in the next 7 days · {total}", s.due_soon_count,
+                                  total=money(s.due_soon_total)) if s.due_soon_count
+                              else tr("Nothing due in the next 7 days"))
+        self.t_flow.set_flow(s.month_income, month_out,
+                             tr("This month: {inc} in, {out} in bills", inc=money(s.month_income),
+                                out=money(month_out)))
+        self.strip.set_data(ahead, today)
 
 
 class MoneyCard(GlassCard):
@@ -2278,6 +2683,7 @@ class OverviewPage(QWidget):
     changed = Signal()
     go_bills = Signal()
     go_income = Signal()
+    show_bills = Signal(str)          # open Bills filtered by this status
     AHEAD_ROWS = 7              # rows of the month ahead before the rest folds into one line
     CATEGORY_ROWS = 5
 
@@ -2309,6 +2715,8 @@ class OverviewPage(QWidget):
         grid.setColumnStretch(0, 3)
         grid.setColumnStretch(1, 2)
         self.today = TodayCard()
+        self.today.show_bills.connect(self.show_bills.emit)
+        self.today.show_income.connect(self.go_income.emit)
         self.money_card = MoneyCard(mode)
         grid.addWidget(self.today, 0, 0)
         grid.addWidget(self.money_card, 0, 1)
@@ -2407,12 +2815,14 @@ class OverviewPage(QWidget):
     def refresh(self):
         today = date.today()
         b = self.ledger.daily_brief(today)
-        self.today.set(b)
+        ahead = self.ledger.month_ahead(today)
+        month_out = sum(v for _c, v in self.ledger.spending_by_category(today))
+        self.today.set(b, self.ledger.summary(today), month_out, ahead, today)
         self.money_card.set(b)
         self.btn_tidy.setText(tr("✦  Sort {n} from Other", n=b.untidy))
         self.btn_tidy.setVisible(b.untidy > 0)
         self.f_open.setText(core.fmt_money(self.ledger.opening_balance))
-        self._fill_ahead(self.ledger.month_ahead(today), today)
+        self._fill_ahead(ahead, today)
         self._fill_categories(today)
 
     # ---------- the rest of the month ----------
