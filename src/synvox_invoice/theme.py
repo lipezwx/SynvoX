@@ -175,6 +175,8 @@ QLineEdit#amount {{
     font-size: {px(30)}px; font-weight: 700; border-radius: 36px; padding: 0 24px; min-height: 70px;
 }}
 QLineEdit#amount:focus {{ padding: 0 23px; min-height: 68px; }}
+QLineEdit#compact {{ min-height: 36px; border-radius: 19px; padding: 0 14px; }}
+QLineEdit#compact:focus {{ padding: 0 13px; }}
 QComboBox::drop-down {{ border: none; width: 40px; }}
 QComboBox::down-arrow {{ image: url({CHEVRON}); width: 14px; height: 14px; }}
 QComboBox QAbstractItemView {{

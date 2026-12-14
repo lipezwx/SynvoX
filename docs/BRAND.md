@@ -74,7 +74,8 @@ Motion, all through `theme.ms()` so **Settings → Reduce motion** turns it off:
 |---|---|
 | Window opens | the frame fades in, the S draws itself in one stroke, SYNVOX slides in |
 | Welcome | the title writes itself, then the sage swash; cards rise with a small overshoot and tilt toward the cursor; faint sage bokeh drifts up |
-| Tabs | the selected pill glides; the page's cards rise one after another |
+| Dock | the selected pill glides between Income, Bills, Net balance and Scan; the page's cards rise one after another |
+| Categories | each bar fills from the left; the tick marks last month or the limit |
 | Numbers | balance and daily allowance count to their new value |
 | Reading a file | a receipt prints out of the drop zone bubble |
 | Paid / added | a rubber stamp lands: **PAID** (sage) or **ADDED** (mist), PAGO / LANÇADO in Portuguese |

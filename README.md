@@ -15,14 +15,15 @@
   <img src="docs/welcome.png" alt="Synvox welcome screen: handwritten Bem-vindo ao Synvox, Company or Personal" width="860">
 </p>
 
-> **New in 2.0:** Português (Brasil) or English for the whole app, a reader that checks the AI against
-> barcodes and check digits, taxes and installments read from every document, a Details sheet, one Settings
-> sheet, and a lot more motion. Same Synvox look. See the [changelog](CHANGELOG.md) and the
+> **New in 2.0:** Português (Brasil) or English for the whole app, a **Net balance** page that walks you
+> through the rest of the month (and warns before money runs short), a floating dock, a reader that checks
+> the AI against barcodes and check digits, taxes and installments read from every document, a Details
+> sheet, one Settings sheet, and a lot more motion. Same Synvox look. See the [changelog](CHANGELOG.md) and the
 > [AI + OCR research](docs/AI-OCR-RESEARCH.md) behind the reader.
 
 <p align="center">
   <img src="docs/welcome-language.png" alt="First run: choose Português or English" width="420">
-  <img src="docs/overview.png" alt="Overview: today in words, balance, safe to spend per day, where the month goes" width="420">
+  <img src="docs/overview.png" alt="Net balance: today in words, the rest of the month with the balance after each bill, categories against last month" width="420">
 </p>
 <p align="center">
   <img src="docs/scan.png" alt="Scan: drop zone, reader chip, review table with amber cells for unsure values" width="420">
@@ -48,13 +49,14 @@ Na primeira vez ele pergunta o idioma; dá para trocar depois no rodapé da tela
 
 Pick **Company** or **Personal** on the welcome screen (keys `1` / `2`). Each space has its own book (bills,
 income, starting balance) in a local SQLite file; nothing leaves your computer unless you turn on a cloud AI.
-Click the space name (or the logo) to switch.
+Click the space name (or the logo) to switch. Pages are switched from the floating dock at the bottom,
+which reads like the sum it stands for: **Income − Bills = Net balance**, then **Scan**.
 
-| Tab | What it does |
+| Page | What it does |
 |---|---|
-| **Overview** | **Today**, in plain words (overdue, due this week, this month in and out, where the month should end) next to your **balance** and what you can **safely spend per day**; both count up like a till. **Where it goes**: this month's bills by category in a ring. **Coming up**: the next bills. |
-| **Bills** | What you owe: *Overdue*, *Due soon*, *Open*, *Paid*, with counts on the filter pills. *Mark paid* lands a **PAID** stamp (**PAGO** in Portuguese). |
 | **Income** | What came in. *Repeats every month* feeds the forecast. |
+| **Bills** | What you owe: *Overdue*, *Due soon*, *Open*, *Paid*, with counts on the filter pills (and on the dock). *Mark paid* lands a **PAID** stamp (**PAGO** in Portuguese). |
+| **Net balance** | **Today**, in plain words, next to your **net balance** and what you can **safely spend per day** (worked out so you never go below zero on any day, not just at the end of the month). **Rest of the month**: every bill still to pay and every income still to come, in date order, with your balance after each one; the day money would run short is flagged before it happens. **Where the month goes**: each category against last month (▲ / ▼), and an optional **monthly limit** per category (click it): the bar turns amber near the limit and terracotta past it. |
 | **Scan** | Drop PDFs, review, then **Add to bills** (installments become one bill each) or, in Company mode, **Export XLSX** to the *Contas a Pagar* model. |
 
 Personal books take entries typed by hand (**＋ New**); company books only take what has a document.
@@ -107,12 +109,12 @@ repaired by its check digit. Turn it off in Settings.
 ### Motion, and less of it
 
 Handwriting that writes itself, a logo whose S draws itself in one stroke, cards that rise and tilt toward the cursor,
-tab pills that glide, numbers that count, a receipt that prints while a file is read, PAID and ADDED
+a dock pill that glides, category bars that fill, numbers that count, a receipt that prints while a file is read, PAID and ADDED
 stamps. **Settings → Reduce motion** turns the big moves off and keeps the small hover feedback.
 
 ### Keyboard
 
-`1` / `2` choose on the welcome screen · `Ctrl+1…4` tabs · `Ctrl+N` new entry · `Ctrl+,` settings ·
+`1` / `2` choose on the welcome screen · `Ctrl+1…4` Income, Bills, Net balance, Scan · `Ctrl+N` new entry · `Ctrl+,` settings ·
 `Enter` saves · `Esc` closes a panel · `Del` deletes the selection.
 
 ## Install
@@ -169,7 +171,7 @@ src/synvox_invoice/
   categorize.py  smart categories for Brazilian bills and income
   i18n.py        tr() / trn(); i18n_pt.py holds the Português (Brasil) strings
   app.py         window, logo, glass widgets, motion helpers, scan tab, settings and details sheets
-  finance_ui.py  welcome (language + space), segmented tabs, entry sheet, Bills / Income / Overview
+  finance_ui.py  welcome (language + space), floating dock, entry sheet, Bills / Income / Net balance
   theme.py       palette (Ink, Mist, Sage), Caveat, motion switch, stylesheet
   assets/        logo, icon (svg/png/ico/icns), combo-box chevron, Caveat handwriting font (SIL OFL)
 scripts/         make_assets.py (logo, icons, installer art), screenshots.py (README images)

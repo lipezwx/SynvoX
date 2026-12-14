@@ -26,9 +26,9 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QButtonGroup,
 
 from . import core, finance, i18n
 from .app import (GlassButton, GlassCard, HoverMixin, RowDelegate, SidePanel, Switch, fade_in,
-                  focus_ring, glass_edge, glass_fill, stagger_in)
+                  focus_ring, glass_edge, glass_fill, paint_acrylic, stagger_in)
 from .i18n import tr, trc, trn
-from .theme import (CREAM, CREAM_HI, DANGER, FIELD_H, FOREST, INK, MUTED, OLIVE, ORO, ORO_HI, R_CARD,
+from .theme import (AMBER, CREAM, CREAM_HI, DANGER, FIELD_H, FOREST, INK, MUTED, OLIVE, ORO, ORO_HI, R_CARD,
                     SAGE, SOFT, T_BODY, T_CAPTION, T_LARGE, T_TITLE, css, font, hand_font, mix, ms, px,
                     rgba, serif_font)
 
@@ -38,7 +38,9 @@ DOC_ROLE = Qt.UserRole + 8
 
 # tab order: where you stand → what you owe → what came in → the tool that brings documents in
 T_OVERVIEW, T_BILLS, T_INCOME, T_SCAN = range(4)
-TAB_LABELS = ["Overview", "Bills", "Income", "Scan"]
+TAB_LABELS = ["Net balance", "Bills", "Income", "Scan"]          # by tab index
+# the dock reads as the sum it stands for: Income − Bills = Net balance, then Scan on its own
+DOCK_ORDER = [T_INCOME, T_BILLS, T_OVERVIEW, T_SCAN]
 
 BILL, INCOME = "bill", "income"
 DIM_GREY = QColor("#7C867F")
@@ -892,6 +894,253 @@ class Segmented(QFrame):
             p.drawRoundedRect(self._ind, r, r)
 
 
+def dock_icon(p, tab, rect, color):
+    """Line icons drawn on a 20 × 20 grid: an inbox (income), a receipt (bills), a wallet
+    (net balance) and a viewfinder (scan)."""
+    p.save()
+    p.translate(rect.topLeft())
+    p.scale(rect.width() / 20, rect.height() / 20)
+    pen = QPen(color, 1.7)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.NoBrush)
+    path = QPainterPath()
+    if tab == T_INCOME:
+        path.moveTo(10, 2.5)
+        path.lineTo(10, 11.5)
+        path.moveTo(6.2, 8)
+        path.lineTo(10, 11.8)
+        path.lineTo(13.8, 8)
+        path.moveTo(2.8, 12)
+        path.lineTo(2.8, 17)
+        path.lineTo(17.2, 17)
+        path.lineTo(17.2, 12)
+    elif tab == T_BILLS:
+        path.moveTo(4.5, 2.5)
+        path.lineTo(15.5, 2.5)
+        path.lineTo(15.5, 17.5)
+        for k, x in enumerate((13.7, 11.8, 10, 8.2, 6.3, 4.5)):
+            path.lineTo(x, 16 if k % 2 == 0 else 17.5)
+        path.closeSubpath()
+        path.moveTo(7.5, 7)
+        path.lineTo(12.5, 7)
+        path.moveTo(7.5, 10.5)
+        path.lineTo(11, 10.5)
+    elif tab == T_OVERVIEW:
+        path.addRoundedRect(QRectF(2.5, 5.5, 15, 11.5), 2.6, 2.6)
+        path.moveTo(4.5, 5.5)
+        path.lineTo(13.2, 2.8)
+        path.lineTo(14.2, 5.5)
+        path.addRoundedRect(QRectF(12, 9.2, 5.5, 4.2), 1.6, 1.6)
+    else:
+        for x, y, dx, dy in ((3, 3, 1, 1), (17, 3, -1, 1), (3, 17, 1, -1), (17, 17, -1, -1)):
+            path.moveTo(x, y + 4.2 * dy)
+            path.lineTo(x, y)
+            path.lineTo(x + 4.2 * dx, y)
+        path.moveTo(5.5, 10)
+        path.lineTo(14.5, 10)
+    p.drawPath(path)
+    if tab == T_OVERVIEW:
+        p.setPen(Qt.NoPen)
+        p.setBrush(color)
+        p.drawEllipse(QPointF(14.6, 11.3), 0.95, 0.95)
+    p.restore()
+
+
+class DockButton(HoverMixin, QAbstractButton):
+    """One place in the dock: an icon beside its name. Like SegButton it paints only itself; the
+    selected pill belongs to the dock and glides, and the label turns ink as the pill slides under."""
+
+    def __init__(self, tab, text, height):
+        super().__init__()
+        self.tab = tab
+        self.setText(text)
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setFixedHeight(height)
+        self._f = font(15, QFont.DemiBold)
+        self.badge = 0
+        self.badge_color = DANGER
+        self._init_hover()
+
+    def sizeHint(self):
+        return QSize(QFontMetrics(self._f).horizontalAdvance(self.text()) + 30 + 22 + 26, self.height())
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(2, 2, -2, -2)
+        r = rect.height() / 2
+        dock = self.parentWidget()
+        cover = 0.0
+        ind = getattr(dock, "_ind", None)
+        if ind is not None and ind.width() > 0:
+            mine = QRectF(self.geometry())
+            cover = max(0.0, min(1.0, ind.intersected(mine).width() / max(1.0, mine.width())))
+        if self.isDown():
+            c = rect.center()
+            p.translate(c)
+            p.scale(0.96, 0.96)
+            p.translate(-c)
+        if self._hover > 0.01 and cover < 0.5:
+            p.setPen(Qt.NoPen)
+            p.setBrush(rgba(CREAM, 20 * self._hover))
+            p.drawRoundedRect(rect, r, r)
+        if self._kb_focus:
+            focus_ring(p, rect, r)
+        color = mix(mix(SOFT, CREAM, self._hover), INK, cover)
+        tw = QFontMetrics(self._f).horizontalAdvance(self.text())
+        x = rect.center().x() - (20 + 9 + tw) / 2
+        icon = QRectF(x, rect.center().y() - 10, 20, 20)
+        dock_icon(p, self.tab, icon, color)
+        p.setPen(color)
+        p.setFont(self._f)
+        p.drawText(QRectF(icon.right() + 9, rect.top(), tw + 4, rect.height()),
+                   Qt.AlignVCenter | Qt.AlignLeft, self.text())
+        if self.badge:
+            t = str(self.badge) if self.badge < 10 else "9+"
+            bf = font(11, QFont.Bold)
+            bw = max(17, QFontMetrics(bf).horizontalAdvance(t) + 9)
+            br = QRectF(icon.right() - 12, icon.top() - 8, bw, 17)
+            p.setPen(QPen(mix(INK, CREAM, 0.08 + 0.85 * cover), 2))       # a ring cut out of what's behind
+            p.setBrush(self.badge_color)
+            p.drawRoundedRect(br, 8.5, 8.5)
+            p.setPen(INK)
+            p.setFont(bf)
+            p.drawText(br, Qt.AlignCenter, t)
+
+
+class DockSign(QLabel):
+    """The quiet − and = between the dock's places."""
+
+    def __init__(self, sign):
+        super().__init__(sign)
+        self.setFont(font(17, QFont.DemiBold))
+        self.setAlignment(Qt.AlignCenter)
+        self.setFixedWidth(16)
+        self.setStyleSheet(f"color: {css(CREAM, 0.30)};")
+
+
+class Dock(GlassCard):
+    """Floating navigation at the bottom of a space: Income − Bills = Net balance, then Scan.
+    Same contract as Segmented (index, set_index, changed, buttons by tab index, set_badge)."""
+    changed = Signal(int)
+    H = 66
+
+    def __init__(self, labels):
+        super().__init__()
+        self.radius = self.H / 2
+        self.setFixedHeight(self.H)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(8, 8, 8, 8)
+        lay.setSpacing(2)
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.buttons = [None] * len(labels)
+        for k, tab in enumerate(DOCK_ORDER):
+            if k in (1, 2):
+                lay.addWidget(DockSign("−" if k == 1 else "="))
+            elif k == 3:
+                line = QFrame()
+                line.setFixedSize(1, 28)
+                line.setStyleSheet(f"background: {css(CREAM, 0.16)};")
+                lay.addSpacing(8)
+                lay.addWidget(line, 0, Qt.AlignVCenter)
+                lay.addSpacing(8)
+            b = DockButton(tab, labels[tab], self.H - 16)
+            self.group.addButton(b, tab)
+            lay.addWidget(b)
+            self.buttons[tab] = b
+        self.buttons[DOCK_ORDER[2]].setChecked(True)
+        self._ind = QRectF()
+        self._glide = QVariantAnimation(self)
+        self._glide.setEasingCurve(QEasingCurve.OutBack)
+        self._glide.valueChanged.connect(self._move)
+        self.group.idClicked.connect(self._clicked)
+
+    # same motion as Segmented
+    def _clicked(self, i):
+        self._slide_to(i, True)
+        self.changed.emit(i)
+
+    def _target(self, i):
+        return QRectF(self.buttons[i].geometry()).adjusted(2, 2, -2, -2)
+
+    def _slide_to(self, i, animate):
+        target = self._target(i)
+        if not animate or not ms(1) or self._ind.width() <= 0 or not self.isVisible():
+            self._glide.stop()
+            self._ind = target
+            self._repaint()
+            return
+        self._glide.stop()
+        self._glide.setStartValue(self._ind)
+        self._glide.setEndValue(target)
+        self._glide.setDuration(420)
+        self._glide.start()
+
+    def _move(self, r):
+        self._ind = QRectF(r)
+        self._repaint()
+
+    def _repaint(self):
+        self.update()
+        for b in self.buttons:
+            b.update()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        QTimer.singleShot(0, lambda: self._slide_to(max(0, self.index()), False))
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        QTimer.singleShot(0, lambda: self._slide_to(max(0, self.index()), False))
+
+    def index(self):
+        return self.group.checkedId()
+
+    def set_index(self, i, emit=True, animate=True):
+        self.buttons[i].setChecked(True)
+        self._slide_to(i, animate)
+        if emit:
+            self.changed.emit(i)
+
+    def set_badge(self, i, n, alert=False):
+        """A count on the icon: terracotta when something is overdue, amber when it's only due soon."""
+        b = self.buttons[i]
+        b.badge = n
+        b.badge_color = DANGER if alert else AMBER
+        b.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(rect, self.radius, self.radius)
+        paint_acrylic(self, p, path, tint_alpha=185, veil=16)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(glass_edge(rect, 0, top=80, bottom=18))
+        p.drawRoundedRect(rect, self.radius, self.radius)
+        if self._ind.width() > 0:
+            r = self._ind.height() / 2
+            p.setPen(Qt.NoPen)
+            p.setBrush(rgba(ORO, 46))
+            p.drawRoundedRect(self._ind.adjusted(-1, 1, 1, 3), r, r)
+            p.setBrush(CREAM)
+            p.drawRoundedRect(self._ind, r, r)
+            sheen = QLinearGradient(self._ind.topLeft(), self._ind.bottomLeft())
+            sheen.setColorAt(0, QColor(255, 255, 255, 90))
+            sheen.setColorAt(0.6, QColor(255, 255, 255, 0))
+            p.setBrush(sheen)
+            p.drawRoundedRect(self._ind, r, r)
+
+
 # =====================
 # SMALL SHARED PIECES
 # =====================
@@ -1710,49 +1959,26 @@ class Metric(QWidget):
 
 
 class TodayCard(GlassCard):
-    """The daily summary: today's date in handwriting, one headline, a few plain lines, and on
-    the right the two numbers that answer "how am I doing?" — balance and what can be spent per day."""
+    """The daily summary: today's date in handwriting, one headline and a few plain lines."""
 
-    def __init__(self, mode="personal"):
+    def __init__(self):
         super().__init__()
-        row = QHBoxLayout(self)
-        row.setContentsMargins(px(30), 12, px(30), 16)
-        row.setSpacing(px(30))
-
-        left = QVBoxLayout()
-        left.setSpacing(4)
-        self.date = hand_label("", 34)
+        left = QVBoxLayout(self)
+        left.setContentsMargins(px(28), 10, px(28), 12)
+        left.setSpacing(3)
+        self.date = hand_label("", 31)
         left.addWidget(self.date)
         self.headline = QLabel("")
         self.headline.setFont(font(T_TITLE, QFont.Bold))
         self.headline.setWordWrap(True)
         left.addWidget(self.headline)
-        left.addSpacing(4)
+        left.addSpacing(2)
         self.lines = QLabel("")
         self.lines.setTextFormat(Qt.RichText)
         self.lines.setFont(font(T_BODY))
         self.lines.setWordWrap(True)
         left.addWidget(self.lines)
         left.addStretch()
-        row.addLayout(left, 1)
-
-        line = QFrame()
-        line.setFixedWidth(1)
-        line.setStyleSheet(f"background: {css(CREAM, 0.12)};")
-        row.addWidget(line)
-
-        right = QVBoxLayout()
-        right.setSpacing(14)
-        self.m_bal = Metric(tr("BALANCE"))
-        self.m_day = Metric(tr("SAFE TO SPEND PER DAY") if mode == "personal" else tr("DAILY HEADROOM"))
-        right.addStretch()
-        right.addWidget(self.m_bal)
-        right.addWidget(self.m_day)
-        right.addStretch()
-        box = QWidget()
-        box.setLayout(right)
-        box.setFixedWidth(px(250))
-        row.addWidget(box)
 
     def set(self, b):
         self.date.setText(b.date_label)
@@ -1762,178 +1988,268 @@ class TodayCard(GlassCard):
         for text, tone in b.lines:
             rows.append(f"<span style='color:{MOOD_COLOR[tone].name()}'>●</span>&nbsp;&nbsp;"
                         f"<span style='color:{SOFT.name()}'>{text}</span>")
-        self.lines.setText("<div style='line-height:140%'>" + "<br>".join(rows) + "</div>")
+        self.lines.setText("<div style='line-height:135%'>" + "<br>".join(rows) + "</div>")
+
+
+class MoneyCard(GlassCard):
+    """The two numbers that answer "how am I doing?": the net balance and what can be spent per day
+    without going below zero at any point this month."""
+
+    def __init__(self, mode="personal"):
+        super().__init__()
+        col = QVBoxLayout(self)
+        col.setContentsMargins(px(28), 14, px(22), 16)
+        col.setSpacing(10)
+        self.m_bal = Metric(tr("NET BALANCE"))
+        self.m_bal.setToolTip(tr("What you have today: starting balance + income received − bills paid"))
+        self.m_day = Metric(tr("SAFE TO SPEND PER DAY") if mode == "personal" else tr("DAILY HEADROOM"))
+        top = QHBoxLayout()
+        top.addWidget(self.m_bal, 1)
+        self.btn_xlsx = GlassButton("XLSX  ↓", height=34, px=13, hpad=14)
+        self.btn_xlsx.setToolTip(tr("Export report XLSX"))
+        top.addWidget(self.btn_xlsx, 0, Qt.AlignTop)
+        col.addLayout(top)
+        col.addWidget(self.m_day)
+        col.addStretch()
+        # set once, so it sits quietly under the number it feeds
+        foot = QHBoxLayout()
+        foot.setSpacing(8)
+        foot.addWidget(muted(tr("Starting balance") + "  R$", T_CAPTION + 1, MUTED))
+        self.f_open = line_edit("0,00", px(112))
+        self.f_open.setObjectName("compact")
+        self.f_open.setFixedHeight(38)
+        self.f_open.setToolTip(tr("What you had before you began tracking · Enter saves"))
+        foot.addWidget(self.f_open)
+        foot.addStretch()
+        col.addLayout(foot)
+
+    def set(self, b):
         self.m_bal.set_money(b.balance, "", DANGER if b.balance < 0 else CREAM)
         if b.projected < 0:
             self.m_day.set_money(0, tr("short by {total} this month", total=money(-b.projected)), DANGER)
+        elif b.short_on:
+            self.m_day.set_money(0, tr("money runs short on {date}", date=f"{b.short_on:%d/%m}"), DANGER)
         else:
             self.m_day.set_money(b.safe_per_day,
                                  trn("for the {n} day left this month", "for the {n} days left this month",
                                      b.days_left), OK_GREEN)
 
 
-class Donut(QWidget):
-    """Where the month's money goes: a ring by category with its legend beside it.
-    Hover a slice or a legend row to read it in the middle of the ring."""
-    MAX_SLICES = 6
+def month_word(m):
+    """Month name as it sits inside a sentence: 'dezembro' in Portuguese, 'December' in English."""
+    name = i18n.month_name(m)
+    return name.lower() if i18n.lang() == "pt" else name
 
-    def __init__(self):
+
+def month_short(m):
+    """'nov' / 'Nov'."""
+    return month_word(m)[:3]
+
+
+class CategoryRow(HoverMixin, QAbstractButton):
+    """One bill category this month: what it costs, and a bar measured against a tick. The tick is
+    last month's amount, or the monthly limit once one is set (then the bar turns amber near it and
+    terracotta past it). Click to set or change the limit."""
+
+    def __init__(self, item, label, color, prev, editable=True):
         super().__init__()
-        self.setMouseTracking(True)
-        self.setMinimumHeight(px(240))
-        self.items = []          # [(label, value, color)]
-        self.income = 0.0
-        self.hover = -1
-        self._grow = QVariantAnimation(self)        # ring sweeps in when the data changes
-        self._grow.setDuration(700)
-        self._grow.setEasingCurve(QEasingCurve.OutCubic)
-        self._grow.setStartValue(0.0)
-        self._grow.setEndValue(1.0)
-        self._grow.valueChanged.connect(self.update)
+        self.item, self.label, self.color, self.prev = item, label, color, prev
+        self.editable = editable
+        self.setFixedHeight(px(42))
+        self.setCursor(Qt.PointingHandCursor if editable else Qt.ArrowCursor)
+        self.setFocusPolicy(Qt.StrongFocus if editable else Qt.NoFocus)
+        self._init_hover()
+        self._grow = 1.0
+        if ms(1):
+            self._grow = 0.0
+            self._anim = QVariantAnimation(self)
+            self._anim.setStartValue(0.0)
+            self._anim.setEndValue(1.0)
+            self._anim.setDuration(700)
+            self._anim.setEasingCurve(QEasingCurve.OutCubic)
+            self._anim.valueChanged.connect(lambda v: (setattr(self, "_grow", float(v)), self.update()))
+            QTimer.singleShot(120, self._anim.start)
+        it = item
+        if it.limit:
+            tip = tr("{cat}: {total} of a {limit} limit this month · click to change it",
+                     cat=label, total=money(it.month), limit=money(it.limit))
+        elif editable:
+            tip = tr("{cat}: {total} this month, {last} in {month} · click to set a monthly limit",
+                     cat=label, total=money(it.month), last=money(it.last), month=prev)
+        else:
+            tip = tr("{cat}: {total} this month, {last} in {month}", cat=label, total=money(it.month),
+                     last=money(it.last), month=prev)
+        self.setToolTip(tip)
 
-    def set_data(self, spend, income, color_of):
-        items = [(c, v, color_of(c)) for c, v in spend if v > 0]
-        if len(items) > self.MAX_SLICES:
-            rest = sum(v for _c, v, _k in items[self.MAX_SLICES - 1:])
-            items = items[:self.MAX_SLICES - 1] + [("Everything else", rest, DIM_GREY)]
-        items = [(tr(c), v, k) for c, v, k in items]
-        changed = [(c, round(v, 2)) for c, v, _k in items] != [(c, round(v, 2)) for c, v, _k in self.items]
-        self.items, self.income = items, income
-        if changed:
-            self._grow.start()
-        self.update()
+    def enterEvent(self, e):
+        if self.editable:
+            super().enterEvent(e)
 
-    # geometry
-    def _ring(self):
-        side = min(self.height() - 8, self.width() * 0.46)
-        return QRectF(4, (self.height() - side) / 2, side, side)
-
-    def _legend_rows(self):
-        ring = self._ring()
-        x = ring.right() + px(28)
-        rh = min(px(38), self.height() / max(1, len(self.items)))
-        top = (self.height() - rh * len(self.items)) / 2
-        return [QRectF(x, top + i * rh, self.width() - x - 4, rh) for i in range(len(self.items))]
-
-    def mouseMoveEvent(self, e):
-        pos = e.position()
-        hit = -1
-        for i, r in enumerate(self._legend_rows()):
-            if r.contains(pos):
-                hit = i
-        ring = self._ring()
-        c = ring.center()
-        dx, dy = pos.x() - c.x(), pos.y() - c.y()
-        dist = math.hypot(dx, dy)
-        if ring.width() * 0.32 < dist < ring.width() * 0.52 and self.items:
-            ang = (math.degrees(math.atan2(dx, -dy)) + 360) % 360     # 0 at 12 o'clock, clockwise
-            total = sum(v for _c, v, _k in self.items)
-            acc = 0
-            for i, (_c, v, _k) in enumerate(self.items):
-                acc += 360 * v / total
-                if ang <= acc:
-                    hit = i
-                    break
-        if hit != self.hover:
-            self.hover = hit
-            self.update()
-
-    def leaveEvent(self, e):
-        self.hover = -1
-        self.update()
+    def _delta(self):
+        """(text, colour) on the right of the bar."""
+        it = self.item
+        if it.limit:
+            if it.month > it.limit:
+                return tr("{total} over the limit", total=money(it.month - it.limit)), DANGER
+            return tr("{total} left", total=money(it.limit - it.month)), \
+                AMBER if it.month >= 0.85 * it.limit else SOFT
+        if it.last <= 0:
+            return tr("new this month"), MUTED
+        pct = round(100 * (it.month - it.last) / it.last)
+        if abs(pct) < 3:
+            return tr("same as {month}", month=self.prev), MUTED
+        if pct > 0:
+            return tr("▲ {pct}% vs {month}", pct=pct, month=self.prev), AMBER if pct >= 15 else SOFT
+        return tr("▼ {pct}% vs {month}", pct=-pct, month=self.prev), OK_GREEN
 
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        ring = self._ring()
-        thick = ring.width() * 0.14
-        r = ring.adjusted(thick / 2 + 6, thick / 2 + 6, -thick / 2 - 6, -thick / 2 - 6)
-        total = sum(v for _c, v, _k in self.items)
-        grow = self._grow.currentValue() if self._grow.state() else 1.0
-
-        p.setPen(QPen(rgba(CREAM, 16), thick, Qt.SolidLine, Qt.FlatCap))
-        p.drawEllipse(r)
-        if total > 0:
-            start = 90.0                                   # Qt: degrees ccw from 3 o'clock
-            gap = 1.6 if len(self.items) > 1 else 0
-            for i, (_c, v, color) in enumerate(self.items):
-                span = 360.0 * v / total * grow
-                rr = r
-                if i == self.hover:
-                    rr = r.adjusted(-5, -5, 5, 5)
-                col = QColor(color)
-                if self.hover not in (-1, i):
-                    col = mix(INK, color, 0.45)
-                p.setPen(QPen(col, thick + (6 if i == self.hover else 0), Qt.SolidLine, Qt.FlatCap))
-                p.drawArc(rr, int((start - gap / 2) * 16), int(-(span - gap) * 16))
-                start -= span
-
-        # centre
-        c = ring.center()
-        box = QRectF(c.x() - r.width() / 2 + thick, c.y() - 46, r.width() - 2 * thick, 92)
-        if 0 <= self.hover < len(self.items):
-            label, value, color = self.items[self.hover]
-            top, mid = label.upper(), money(value)
-            low = tr("{pct}% of bills", pct=round(100 * value / total))
-        else:
-            top, mid = tr("BILLS THIS MONTH"), money(total)
-            low = tr("of {total} in", total=money(self.income)) if self.income else tr("nothing in yet")
-        p.setPen(MUTED)
-        p.setFont(font(T_CAPTION - 1, QFont.DemiBold))
-        if QFontMetrics(p.font()).horizontalAdvance(top) > box.width():
-            top = tr("THIS MONTH") if self.hover == -1 else top
-        p.drawText(QRectF(box.left() - 10, box.top(), box.width() + 20, 24), Qt.AlignCenter,
-                   QFontMetrics(p.font()).elidedText(top, Qt.ElideRight, int(box.width() + 20)))
-        p.setPen(CREAM)
-        p.setFont(font(22, QFont.Bold))
-        p.drawText(QRectF(box.left() - 20, box.top() + 22, box.width() + 40, 40), Qt.AlignCenter, mid)
-        p.setPen(SOFT)
-        p.setFont(serif_font(14, italic=True))
-        p.drawText(QRectF(box.left() - 20, box.top() + 60, box.width() + 40, 28), Qt.AlignCenter,
-                   QFontMetrics(p.font()).elidedText(low, Qt.ElideRight, int(box.width() + 30)))
-
-        # legend
-        if not self.items:
-            p.setPen(MUTED)
-            p.setFont(font(T_BODY))
-            x = ring.right() + px(34)
-            p.drawText(QRectF(x, 0, self.width() - x, self.height()),
-                       Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap,
-                       tr("This month's bills show up here,\nsorted by category."))
-            return
-        for i, (rect, (label, value, color)) in enumerate(zip(self._legend_rows(), self.items)):
-            on = i == self.hover
-            if on:
-                p.setPen(Qt.NoPen)
-                p.setBrush(rgba(CREAM, 14))
-                p.drawRoundedRect(rect.adjusted(-10, 2, 0, -2), 12, 12)
+        it, h = self.item, self._hover
+        rect = QRectF(self.rect()).adjusted(0, 1, 0, -1)
+        if h > 0.01:
             p.setPen(Qt.NoPen)
-            p.setBrush(color)
-            p.drawEllipse(QPointF(rect.left() + 6, rect.center().y()), 6, 6)
-            # columns from the right: % (dropped when narrow), amount, then the name, elided
-            f_pct, f_amt = font(T_CAPTION, QFont.DemiBold), font(T_BODY, QFont.DemiBold)
-            f_name = font(T_BODY, QFont.DemiBold if on else QFont.Medium)
-            amt = money(value)
-            aw = QFontMetrics(f_amt).horizontalAdvance(amt)
-            pw = QFontMetrics(f_pct).horizontalAdvance("100%") + 14
-            show_pct = rect.width() - 24 - aw - pw > px(110)
-            right = rect.right() - 4
-            if show_pct:
-                p.setPen(MUTED)
-                p.setFont(f_pct)
-                p.drawText(QRectF(right - pw, rect.top(), pw, rect.height()),
-                           Qt.AlignVCenter | Qt.AlignRight, f"{round(100 * value / total)}%")
-                right -= pw
-            p.setPen(CREAM)
-            p.setFont(f_amt)
-            p.drawText(QRectF(right - aw - 2, rect.top(), aw + 2, rect.height()),
-                       Qt.AlignVCenter | Qt.AlignRight, amt)
-            name_w = right - aw - 14 - (rect.left() + 24)
-            p.setFont(f_name)
-            p.setPen(CREAM if on or self.hover == -1 else SOFT)
-            p.drawText(QRectF(rect.left() + 24, rect.top(), max(0, name_w), rect.height()),
-                       Qt.AlignVCenter | Qt.AlignLeft,
-                       QFontMetrics(f_name).elidedText(label, Qt.ElideRight, int(max(0, name_w))))
+            p.setBrush(rgba(CREAM, 13 * h))
+            p.drawRoundedRect(rect, 14, 14)
+        if self._kb_focus:
+            focus_ring(p, rect, 14)
+        x0, x1 = rect.left() + 12, rect.right() - 12
+        top = rect.top() + 2
+
+        # line 1: dot, name, amount (and the limit)
+        f_name, f_amt, f_small = font(15, QFont.DemiBold), font(15, QFont.DemiBold), font(T_CAPTION, QFont.Medium)
+        p.setPen(Qt.NoPen)
+        p.setBrush(self.color)
+        p.drawEllipse(QPointF(x0 + 5, top + 11), 5, 5)
+        right = x1
+        if it.limit:
+            lim = tr("of {total}", total=money(it.limit))
+            lw = QFontMetrics(f_small).horizontalAdvance(lim)
+            p.setPen(MUTED)
+            p.setFont(f_small)
+            p.drawText(QRectF(right - lw, top, lw + 1, 22), Qt.AlignVCenter | Qt.AlignRight, lim)
+            right -= lw + 7
+        amt = money(it.month)
+        aw = QFontMetrics(f_amt).horizontalAdvance(amt)
+        p.setPen(CREAM)
+        p.setFont(f_amt)
+        p.drawText(QRectF(right - aw - 1, top, aw + 2, 22), Qt.AlignVCenter | Qt.AlignRight, amt)
+        name_w = right - aw - 14 - (x0 + 20)
+        p.setPen(mix(SOFT, CREAM, 0.6 + 0.4 * h))
+        p.setFont(f_name)
+        p.drawText(QRectF(x0 + 20, top, max(0, name_w), 22), Qt.AlignVCenter | Qt.AlignLeft,
+                   QFontMetrics(f_name).elidedText(self.label, Qt.ElideRight, int(max(0, name_w))))
+
+        # line 2: the bar against its tick, and what it means on the right
+        text, tone = self._delta()
+        f_delta = font(T_CAPTION, QFont.DemiBold)
+        dw = QFontMetrics(f_delta).horizontalAdvance(text)
+        p.setPen(tone)
+        p.setFont(f_delta)
+        y2 = top + 22
+        p.drawText(QRectF(x1 - dw - 1, y2 - 2, dw + 2, 18), Qt.AlignVCenter | Qt.AlignRight, text)
+        tl, tr_ = x0 + 20, x1 - dw - 16
+        if tr_ - tl < 30:
+            return
+        ref = it.limit or it.last
+        scale = max(it.month, ref) * 1.1 or 1.0
+        track = QRectF(tl, y2 + 4, tr_ - tl, 6)
+        p.setPen(Qt.NoPen)
+        p.setBrush(rgba(CREAM, 18))
+        p.drawRoundedRect(track, 3, 3)
+        fill = self.color
+        if it.limit:
+            fill = DANGER if it.month > it.limit else AMBER if it.month >= 0.85 * it.limit else self.color
+        w = track.width() * it.month / scale * self._grow
+        if w > 0:
+            p.setBrush(fill)
+            p.drawRoundedRect(QRectF(track.left(), track.top(), max(6.0, w), track.height()), 3, 3)
+        if ref > 0:
+            x = track.left() + track.width() * ref / scale
+            p.setBrush(rgba(CREAM, 235 if it.limit else 150))
+            p.drawRoundedRect(QRectF(x - 1.25, track.top() - 4, 2.5, track.height() + 8), 1.2, 1.2)
+
+
+class LimitPanel(SidePanel):
+    """A small sheet under a category: its monthly limit. Same overlay as every other panel
+    (Esc or a click outside closes it), but it opens next to what was clicked."""
+    saved = Signal()
+    W = px(400)
+    H = px(238)
+    _anchor = QRectF()
+
+    def __init__(self, parent, notify):
+        super().__init__(parent)
+        self.notify = notify
+        self.ledger = self.item = None
+        self.label = ""
+        lay = QVBoxLayout(self.sheet)
+        lay.setContentsMargins(px(26), 16, px(26), 20)
+        lay.setSpacing(6)
+        self.title = hand_label("", 30)
+        lay.addWidget(self.title)
+        self.hint = muted("", T_CAPTION, SOFT)
+        self.hint.setWordWrap(True)
+        lay.addWidget(self.hint)
+        lay.addSpacing(6)
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        row.addWidget(muted("R$", T_BODY, SOFT))
+        self.f = line_edit("0,00")
+        self.f.returnPressed.connect(self.save)
+        self.f.setToolTip(tr("Enter saves · empty removes the limit"))
+        row.addWidget(self.f, 1)
+        lay.addLayout(row)
+        lay.addStretch()
+        btns = QHBoxLayout()
+        self.btn_clear = GlassButton(tr("Remove limit"), height=46, px=15, hpad=20)
+        self.btn_clear.clicked.connect(lambda: self._store(0.0))
+        btns.addWidget(self.btn_clear)
+        btns.addStretch()
+        self.btn_save = GlassButton(tr("Save"), kind="primary", height=46, px=15, hpad=28)
+        self.btn_save.clicked.connect(self.save)
+        btns.addWidget(self.btn_save)
+        lay.addLayout(btns)
+
+    def open_for(self, ledger, item, label, prev, anchor):
+        self.ledger, self.item, self.label = ledger, item, label
+        self.title.setText(tr("Monthly limit · {cat}", cat=label))
+        self.hint.setText(tr("{total} so far this month, {last} in {month}.", total=money(item.month),
+                             last=money(item.last), month=prev) + " " +
+                          tr("The bar turns amber near the limit and terracotta past it."))
+        self.f.setText(core.fmt_money(item.limit) if item.limit else "")
+        self.btn_clear.setVisible(item.limit > 0)
+        self._anchor = QRectF(anchor)
+        self.show_panel()
+        self.f.setFocus(Qt.OtherFocusReason)
+        self.f.selectAll()
+
+    def _place(self):
+        m, a = 18, self._anchor
+        x = min(max(m, a.left()), self.width() - self.W - m)
+        y = a.bottom() + 6
+        if y + self.H > self.height() - m:
+            y = a.top() - self.H - 6
+        y = max(m, y) + (1 - self._fade) * 16
+        self.sheet.setGeometry(int(x), int(y), self.W, self.H)
+
+    def close_panel(self):
+        self.parentWidget().setFocus(Qt.OtherFocusReason)     # no stray keyboard ring once it's gone
+        super().close_panel()
+
+    def save(self):
+        try:
+            v = core.parse_money(self.f.text()) or 0.0
+        except ValueError:
+            return self.notify(tr("Type a value like 2.500,00"), error=True)
+        self._store(v)
+
+    def _store(self, v):
+        self.ledger.set_limit(self.item.category, v)
+        self.notify(tr("Limit for {cat}: {total} a month", cat=self.label, total=money(v)) if v > 0
+                    else tr("Limit for {cat} removed", cat=self.label))
+        self.close_panel()
+        self.saved.emit()
 
 
 def when_text(b, today=None):
@@ -1956,13 +2272,19 @@ def when_text(b, today=None):
 
 
 class OverviewPage(QWidget):
+    """Net balance: today in words (the brief and the two numbers that matter), then what the rest
+    of the month does to that balance, item by item, and where the month's money goes compared
+    with last month, with optional limits per category."""
     changed = Signal()
     go_bills = Signal()
     go_income = Signal()
+    AHEAD_ROWS = 7              # rows of the month ahead before the rest folds into one line
+    CATEGORY_ROWS = 5
 
     def __init__(self, ledger, mode, notify):
         super().__init__()
         self.ledger, self.mode, self.notify = ledger, mode, notify
+        self._limit_panel = None
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         body = QWidget()
@@ -1979,72 +2301,83 @@ class OverviewPage(QWidget):
         scroll.viewport().setAutoFillBackground(False)
         outer.addWidget(scroll)
 
-        # 1 · today, in words
-        self.today = TodayCard(mode)
-        lay.addWidget(self.today)
+        # two columns: today in words over the rest of the month (what happens, in order) |
+        # the two numbers over where the month goes
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(18)
+        grid.setVerticalSpacing(16)
+        grid.setColumnStretch(0, 3)
+        grid.setColumnStretch(1, 2)
+        self.today = TodayCard()
+        self.money_card = MoneyCard(mode)
+        grid.addWidget(self.today, 0, 0)
+        grid.addWidget(self.money_card, 0, 1)
+        al = QVBoxLayout()
+        al.setSpacing(4)
+        ah = QHBoxLayout()
+        self.ahead_title = hand_label("", 32)
+        self.ahead_title.setToolTip(tr("Every bill still to pay and every income still to come this month, "
+                                       "in order, with your balance after each one"))
+        ah.addWidget(self.ahead_title)
+        ah.addStretch()
+        self.ahead_flag = QLabel("")
+        self.ahead_flag.setFont(font(T_CAPTION + 1, QFont.DemiBold))
+        ah.addWidget(self.ahead_flag, 0, Qt.AlignVCenter)
+        al.addLayout(ah)
+        al.addSpacing(4)
+        self.ahead = QGridLayout()
+        self.ahead.setHorizontalSpacing(14)
+        self.ahead.setVerticalSpacing(5)
+        self.ahead.setColumnStretch(2, 1)
+        al.addLayout(self.ahead)
+        al.addStretch()
+        self.ahead_card = card(al, (px(26), 12, px(26), 16))
+        grid.addWidget(self.ahead_card, 1, 0)
 
-        # 2 · where it goes  |  coming up
-        row = QHBoxLayout()
-        row.setSpacing(18)
-        dl = QVBoxLayout()
-        dl.setSpacing(2)
-        head = QHBoxLayout()
-        self.donut_title = hand_label(tr("Where it goes"), 34)
-        self.donut_title.setToolTip(tr("This month's bills by category: paid this month, due this "
-                                       "month, or overdue"))
-        head.addWidget(self.donut_title)
-        head.addStretch()
+        cl = QVBoxLayout()
+        cl.setSpacing(0)
+        ch = QHBoxLayout()
+        self.cat_title = hand_label("", 32)
+        self.cat_title.setToolTip(tr("This month's bills by category: paid this month, due this "
+                                     "month, or overdue"))
+        ch.addWidget(self.cat_title)
+        ch.addStretch()
         self.btn_tidy = GlassButton("", height=38, px=14, hpad=18)
         self.btn_tidy.setToolTip(tr("Files entries sitting in Other by their name: what you chose "
                                     "before for that name, or the built-in rules (Enel → Utilities…)"))
         self.btn_tidy.clicked.connect(self.tidy)
-        head.addWidget(self.btn_tidy, 0, Qt.AlignVCenter)
-        dl.addLayout(head)
-        self.donut = Donut()
-        self.donut.setMinimumHeight(px(200))
-        dl.addWidget(self.donut, 1)
-        self.donut_card = card(dl, (px(26), 14, px(26), 16))
-        row.addWidget(self.donut_card, 3)
+        ch.addWidget(self.btn_tidy, 0, Qt.AlignVCenter)
+        cl.addLayout(ch)
+        self.cat_sub = muted("", T_CAPTION, MUTED)
+        self.cat_sub.setWordWrap(True)
+        cl.addWidget(self.cat_sub)
+        cl.addSpacing(6)
+        self.cats = QVBoxLayout()
+        self.cats.setSpacing(2)
+        cl.addLayout(self.cats)
+        cl.addStretch()
+        self.cat_card = card(cl, (px(18), 12, px(18), 12))
+        grid.addWidget(self.cat_card, 1, 1)
+        grid.setRowStretch(1, 1)
+        lay.addLayout(grid, 1)
 
-        ul = QVBoxLayout()
-        ul.setSpacing(4)
-        uh = QHBoxLayout()
-        uh.addWidget(hand_label(tr("Coming up"), 34))
-        uh.addStretch()
-        see = GlassButton(tr("All bills"), height=38, px=14, hpad=18)
-        see.clicked.connect(self.go_bills.emit)
-        uh.addWidget(see, 0, Qt.AlignVCenter)
-        ul.addLayout(uh)
-        ul.addSpacing(4)
-        self.upcoming = QGridLayout()
-        self.upcoming.setHorizontalSpacing(12)
-        self.upcoming.setVerticalSpacing(10)
-        self.upcoming.setColumnStretch(1, 1)
-        ul.addLayout(self.upcoming)
-        ul.addStretch()
-        self.up_card = card(ul, (px(26), 14, px(26), 18))
-        row.addWidget(self.up_card, 2)
-        lay.addLayout(row, 1)
-
-        # 3 · settings that are set once: one quiet line
-        ob = QHBoxLayout()
-        ob.setSpacing(12)
-        ob.addWidget(muted(tr("Starting balance") + "  R$", T_BODY, SOFT))
-        self.f_open = line_edit("0,00", px(150))
+        self.f_open = self.money_card.f_open
         self.f_open.returnPressed.connect(self.save_opening)
-        self.f_open.setToolTip(tr("What you had before you began tracking · Enter saves"))
-        btn = GlassButton(tr("Save"))
-        btn.clicked.connect(self.save_opening)
-        ob.addWidget(self.f_open)
-        ob.addWidget(btn)
-        ob.addStretch()
-        self.btn_xlsx = GlassButton(tr("Export report XLSX"))
-        ob.addWidget(self.btn_xlsx)
-        lay.addLayout(ob)
+        self.f_open.editingFinished.connect(self._opening_left)
+        self.btn_xlsx = self.money_card.btn_xlsx
         self.refresh()
 
     def entrance(self):
-        return [self.today, self.donut_card, self.up_card]
+        return [self.today, self.money_card, self.ahead_card, self.cat_card]
+
+    def _opening_left(self):
+        """Leaving the field saves it too, but only when the value changed."""
+        try:
+            v = core.parse_money(self.f_open.text()) or 0.0
+        except ValueError:
+            return
+        if abs(v - self.ledger.opening_balance) >= 0.005:
+            self.save_opening()
 
     def save_opening(self):
         try:
@@ -2063,9 +2396,10 @@ class OverviewPage(QWidget):
         self.refresh()
         self.changed.emit()
 
-    def _clear_upcoming(self):
-        while self.upcoming.count():
-            w = self.upcoming.takeAt(0).widget()
+    @staticmethod
+    def _clear(layout):
+        while layout.count():
+            w = layout.takeAt(0).widget()
             if w:
                 w.hide()                  # deleteLater waits for the event loop: don't paint it meanwhile
                 w.deleteLater()
@@ -2074,38 +2408,145 @@ class OverviewPage(QWidget):
         today = date.today()
         b = self.ledger.daily_brief(today)
         self.today.set(b)
+        self.money_card.set(b)
         self.btn_tidy.setText(tr("✦  Sort {n} from Other", n=b.untidy))
         self.btn_tidy.setVisible(b.untidy > 0)
         self.f_open.setText(core.fmt_money(self.ledger.opening_balance))
-        s = self.ledger.summary(today)
-        self.donut_title.setText(tr("Where {month} goes", month=i18n.month_name(today.month).lower()
-                                    if i18n.lang() == "pt" else i18n.month_name(today.month)))
-        self.donut.set_data(self.ledger.spending_by_category(today), s.month_income,
-                            lambda c: category_color(self.mode, c))
+        self._fill_ahead(self.ledger.month_ahead(today), today)
+        self._fill_categories(today)
 
-        self._clear_upcoming()
-        todo = self.ledger.bills((finance.OVERDUE, finance.DUE_SOON, finance.OPEN))[:6]
-        if not todo:
-            empty = (tr("No open bills. Press ＋ New to add one.") if finance.MANUAL_ENTRY[self.mode]
-                     else tr("No open bills. Scanned invoices show up here."))
-            l = muted(empty, T_BODY)
+    # ---------- the rest of the month ----------
+    def _cell(self, text, px_=T_BODY, weight=QFont.Medium, color=CREAM, right=False, elide=False, tip=""):
+        l = ElideLabel(text) if elide else QLabel(text)
+        l.setFont(font(px_, weight))
+        l.setStyleSheet(f"color: {color.name()};")
+        if right:
+            l.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        if tip:
+            l.setToolTip(tip)
+        return l
+
+    def _ahead_row(self, r, when, dot, name, amount, after, *, when_color=SOFT, amount_color=CREAM,
+                   after_color=SOFT, bold=False, tip=""):
+        g = self.ahead
+        g.addWidget(self._cell(when, T_CAPTION + 1, QFont.DemiBold, when_color, tip=tip), r, 0)
+        if dot:
+            d = QLabel(dot[0])
+            d.setFont(font(T_CAPTION))
+            d.setStyleSheet(f"color: {dot[1].name()};")
+            d.setToolTip(tip)
+            g.addWidget(d, r, 1)
+        g.addWidget(self._cell(name, T_BODY, QFont.DemiBold if bold else QFont.Medium,
+                               CREAM if bold or dot else SOFT, elide=True, tip=tip), r, 2)
+        g.addWidget(self._cell(amount, T_BODY, QFont.DemiBold, amount_color, right=True, tip=tip), r, 3)
+        g.addWidget(self._cell(after, T_BODY, QFont.Bold if bold else QFont.DemiBold, after_color,
+                               right=True, tip=tip), r, 4)
+
+    def _fill_ahead(self, a, today):
+        self._clear(self.ahead)
+        self.ahead_title.setText(tr("Rest of {month}", month=month_word(today.month)))
+        if a.short_on:
+            self.ahead_flag.setText(tr("⚠  Short on {date}", date=f"{a.short_on:%d/%m}"))
+            self.ahead_flag.setStyleSheet(f"color: {DANGER.name()};")
+        elif a.end < 0:
+            self.ahead_flag.setText(tr("⚠  Ends short"))
+            self.ahead_flag.setStyleSheet(f"color: {DANGER.name()};")
+        else:
+            self.ahead_flag.setText(tr("✓  Everything covered"))
+            self.ahead_flag.setStyleSheet(f"color: {OK_GREEN.name()};")
+
+        g, r = self.ahead, 0
+        for c, text in ((0, tr("DATE")), (3, tr("AMOUNT")), (4, tr("BALANCE AFTER"))):
+            l = caption(text)
+            if c:
+                l.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            g.addWidget(l, r, c)
+        r += 1
+        self._ahead_row(r, tr("Now"), None, tr("Net balance"), "", money(a.start),
+                        after_color=DANGER if a.start < 0 else CREAM,
+                        tip=tr("What you have today: starting balance + income received − bills paid"))
+        r += 1
+
+        flows = a.flows
+        shown = flows if len(flows) <= self.AHEAD_ROWS else flows[:self.AHEAD_ROWS - 1]
+        for f in shown:
+            income = f.kind == finance.INCOME_KIND
+            when = f"{f.due:%d/%m}" if f.due else "—"
+            if income:
+                dot = ("○" if f.expected else "●", OK_GREEN)
+                tip = tr("Recurring: came on day {day} last time", day=f.due.day) if f.expected \
+                    else tr("Income dated {date}", date=core.fmt_date(f.due))
+                if f.expected:
+                    when = "≈ " + when
+            else:
+                st = finance.OVERDUE if f.late else finance.DUE_SOON \
+                    if f.due and (f.due - today).days <= finance.DUE_SOON_DAYS else finance.OPEN
+                dot = ("●", STATUS_COLOR[st])
+                tip = (trn("{n} day late", "{n} days late", (today - f.due).days) if f.late
+                       else tr("No due date: counted today") if not f.due
+                       else tr("due {date}", date=core.fmt_date(f.due)))
+            self._ahead_row(r, when, dot, f.name,
+                            ("+ " if income else "− ") + money(abs(f.amount)), money(f.after),
+                            when_color=DANGER if f.late else SOFT,
+                            amount_color=OK_GREEN if income else CREAM,
+                            after_color=DANGER if f.after < 0 else SOFT, tip=f"{f.name} · {tip}")
+            r += 1
+        rest = flows[len(shown):]
+        if rest:
+            net = sum(f.amount for f in rest)
+            self._ahead_row(r, f"{rest[0].when:%d/%m}–{rest[-1].when:%d/%m}", ("⋯", MUTED),
+                            trn("{n} more", "{n} more", len(rest)),
+                            ("+ " if net >= 0 else "− ") + money(abs(net)), money(rest[-1].after),
+                            amount_color=SOFT, after_color=DANGER if rest[-1].after < 0 else SOFT,
+                            tip=", ".join(f.name for f in rest[:8]) + ("…" if len(rest) > 8 else ""))
+            r += 1
+        if not flows:
+            l = muted(tr("Nothing left to pay or to receive this month."), T_BODY)
             l.setWordWrap(True)
-            self.upcoming.addWidget(l, 0, 0, 1, 4)
-        for r, bill in enumerate(todo):
-            st = bill.status(today)
-            dot = QLabel("●")
-            dot.setFont(font(T_CAPTION))
-            dot.setStyleSheet(f"color: {STATUS_COLOR[st].name()};")
-            name = ElideLabel(bill.supplier)
-            name.setFont(font(T_BODY, QFont.Medium))
-            name.setStyleSheet(f"color: {CREAM.name()};")
-            name.setToolTip(f"{bill.supplier} · {tr(bill.category)} · " + tr("due {date}", date=core.fmt_date(bill.due) or "—"))
-            when = QLabel(when_text(bill, today))
-            when.setFont(font(T_CAPTION + 1, QFont.DemiBold))
-            when.setStyleSheet(f"color: {(DANGER if st == finance.OVERDUE else SOFT).name()};")
-            amt = QLabel(money(bill.amount))
-            amt.setFont(font(T_BODY, QFont.DemiBold))
-            amt.setStyleSheet(f"color: {CREAM.name()};")
-            amt.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            for c, w in enumerate((dot, name, when, amt)):
-                self.upcoming.addWidget(w, r, c)
+            g.addWidget(l, r, 0, 1, 5)
+            r += 1
+        line = QFrame()
+        line.setFixedHeight(1)
+        line.setStyleSheet(f"background: {css(CREAM, 0.12)};")
+        g.addWidget(line, r, 0, 1, 5)
+        r += 1
+        self._ahead_row(r, f"{a.month_end:%d/%m}", None, tr("Month ends"), "", money(a.end),
+                        when_color=CREAM, after_color=DANGER if a.end < 0 else OK_GREEN, bold=True,
+                        tip=tr("Your balance once every bill due this month is paid and the income "
+                               "still expected has come in"))
+
+    # ---------- where the month goes ----------
+    def _fill_categories(self, today):
+        self._clear(self.cats)
+        prev = (today.replace(day=1) - timedelta(days=1)).month
+        self.cat_title.setText(tr("Where {month} goes", month=month_word(today.month)))
+        self.cat_sub.setText(tr("Against {month} · click one to set a limit", month=month_word(prev)))
+        items = [i for i in self.ledger.category_months(today) if i.month > 0 or i.limit > 0 or i.last > 0]
+        if not items:
+            l = muted(tr("This month's bills show up here,\nsorted by category."), T_BODY)
+            l.setWordWrap(True)
+            self.cats.addWidget(l)
+            return
+        if len(items) > self.CATEGORY_ROWS:
+            rest = items[self.CATEGORY_ROWS - 1:]
+            items = items[:self.CATEGORY_ROWS - 1] + [finance.CategoryMonth(
+                "Everything else", sum(i.month for i in rest), sum(i.last for i in rest), 0.0)]
+        short = month_short(prev)
+        for it in items:
+            other = it.category == "Everything else"
+            row = CategoryRow(it, tr(it.category), DIM_GREY if other else category_color(self.mode, it.category),
+                              short, editable=not other)
+            if not other:
+                row.clicked.connect(lambda _=False, w=row: self._edit_limit(w))
+            self.cats.addWidget(row)
+
+    def _edit_limit(self, row):
+        win = self.window()
+        if self._limit_panel is None:
+            self._limit_panel = LimitPanel(win, self.notify)
+            self._limit_panel.saved.connect(lambda: (self.refresh(), self.changed.emit()))
+            self.destroyed.connect(self._limit_panel.deleteLater)
+        top_left = row.mapTo(win, row.rect().topLeft())
+        self._limit_panel.open_for(self.ledger, row.item, row.label, month_word(
+            (date.today().replace(day=1) - timedelta(days=1)).month),
+            QRectF(top_left.x(), top_left.y(), row.width(), row.height()))

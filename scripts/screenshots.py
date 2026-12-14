@@ -36,11 +36,24 @@ def shot(w, name, wait=0):
 
 def demo_ledger(led, today):
     led.opening_balance = 700
+    last = today.replace(day=1) - timedelta(days=1)          # a month back, to compare with
+    for name, value, day, cat in (("Pão de Açúcar", 640.00, 9, "Groceries"), ("Fatura Nubank", 1890.00, 10, "Credit card"),
+                                  ("Faculdade USF", 227.50, 12, "Education"), ("Enel", 104.70, 14, "Utilities"),
+                                  ("Uber", 48.20, 20, "Transport"), ("Spotify", 21.90, 6, "Subscriptions"),
+                                  ("Aluguel", 1450.00, 20, "Housing")):
+        b = led.add_bill(name, value, due=last.replace(day=day), category=cat)
+        led.set_paid(b, last.replace(day=day))
+    led.add_income("Salário", 3200, received=last.replace(day=5), category="Salary", recurring=True)
+    led.add_income("Freela design", 850, received=last.replace(day=22), category="Freelance", recurring=True)
     led.add_income("Salário", 3200, received=today.replace(day=5), category="Salary", recurring=True)
     led.add_income("Rendimento CDB", 212.40, received=today.replace(day=1), category="Investments")
     led.add_bill("Enel", 92.30, due=today - timedelta(days=2), category="Utilities")
     led.add_bill("Faculdade USF", 227.50, due=today + timedelta(days=3), category="Education")
-    led.add_bill("Fatura Nubank", 600.00, due=today + timedelta(days=8), category="Credit card")
+    led.add_bill("Fatura Nubank", 1780.00, due=today + timedelta(days=8), category="Credit card")
+    led.add_bill("Aluguel", 1450.00, due=today + timedelta(days=6), category="Housing")
+    b = led.add_bill("Atacadão", 168.90, due=today - timedelta(days=1), category="Groceries")
+    led.set_paid(b, today - timedelta(days=1))
+    led.set_limit("Groceries", 400)
     b = led.add_bill("Pão de Açúcar", 212.40, due=today - timedelta(days=4), category="Groceries")
     led.set_paid(b, today - timedelta(days=4))
     b = led.add_bill("Spotify", 21.90, due=today - timedelta(days=6), category="Subscriptions")

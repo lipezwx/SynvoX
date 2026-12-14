@@ -29,18 +29,36 @@ Settings. Stored categories stay language-neutral, so a book opens in either lan
   GLM-OCR on Ollama. Retired `qwen2.5-vl…:free` ids are migrated.
 - Research notes: [docs/AI-OCR-RESEARCH.md](docs/AI-OCR-RESEARCH.md).
 
+**Net balance, with a floating dock**
+- The tabs moved from the top to a floating glass dock at the bottom that reads like a sum:
+  **Income − Bills = Net balance**, then **Scan**. The selected pill glides; Bills carries a count
+  (terracotta when something is overdue). `Ctrl+1…4` follow the dock's order.
+- The Overview is now **Net balance**, and the category ring is gone. In its place:
+  - **Rest of the month**: every bill still to pay and every income still to come (including recurring
+    income, on the day it came last month), in date order, with the balance after each one and the
+    month's end at the bottom. If the money would run out on some day before an income lands, that day is
+    flagged, the brief says by how much and which income fixes it, and the headline warns.
+  - **Where the month goes**: each category this month against last month (▲ / ▼ %), as a bar with
+    last month's amount as a tick. Click a category to give it a **monthly limit**; the bar then measures
+    against the limit and turns amber near it and terracotta past it.
+- **Safe to spend per day** no longer only divides the month-end balance by the days left: it is the most you
+  can spend each day without going below zero on any day (for example, before the salary lands).
+- Income dated later this month now counts in the forecast.
+- The daily brief is shorter: what's due when, what's still expected and where the money goes have their
+  own cards now. The starting balance and the report export sit in the balance card.
+
 **Simpler screens**
 - One **Settings** sheet (⚙, `Ctrl+,`) for the reader, local OCR, language, motion and the acrylic window.
   The separate OCR switch on the Scan tab is gone; the *Reader* chip opens Settings.
 - The space name is the space switcher (and the logo goes home): no more *Switch space* button or version
   label in the top bar.
 - No toasts for "AI is reading" / "running OCR": the drop zone says it, with the file name. No overdue toast
-  on opening a space: the Overview headline already says it.
+  on opening a space: the Net balance headline already says it.
 - Scan shows *Details* / *Remove* / *Clear all* only when they apply. Red = missing, amber = unsure.
 
 **Motion everywhere**, in the Synvox colours (all of it off with **Settings → Reduce motion**): the logo's S
 draws itself in one stroke, the welcome title writes itself with a sage nib, cards rise with overshoot and
-tilt toward the cursor, soft sage bokeh on the welcome screen, gliding tab pills, pages whose cards rise in
+tilt toward the cursor, soft sage bokeh on the welcome screen, a gliding dock pill, pages whose cards rise in
 sequence, count-up money, a receipt printing while a file is read, marching-ants border while dragging,
 **PAID / ADDED** stamps (PAGO / LANÇADO in Portuguese), sliding toasts, a sheen sweep on primary buttons,
 springy switches, a sage flash on new rows.

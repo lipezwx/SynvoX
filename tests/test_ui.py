@@ -69,3 +69,32 @@ def test_details_and_settings_open(window):
     assert not window.details.isHidden()
     window.open_settings()
     assert not window.settings_panel.isHidden()
+
+
+def test_dock_and_net_balance(window):
+    from datetime import date, timedelta
+    from synvox_invoice import finance, finance_ui as fui, i18n, paths
+    window.set_language("en")
+    today = date.today()
+    led = finance.Ledger.for_mode("personal", paths.data_dir())
+    led.opening_balance = 100
+    led.add_bill("Late", 50, due=today - timedelta(days=3), category="Groceries")
+    led.add_income("Job", 900, received=today.replace(day=1) - timedelta(days=20), recurring=True)
+    led.close()
+    window.open_mode("personal")
+    dock = window.tabs
+    assert isinstance(dock, fui.Dock) and dock.index() == fui.T_OVERVIEW
+    assert [dock.buttons[t].text() for t in fui.DOCK_ORDER] == ["Income", "Bills", "Net balance", "Scan"]
+    assert dock.buttons[fui.T_BILLS].badge == 1                    # one overdue
+    dock.set_index(fui.T_INCOME)
+    assert window.tab_stack.currentWidget() is window.income_page
+    dock.set_index(fui.T_OVERVIEW)
+
+    page = window.overview_page
+    rows = [page.cats.itemAt(i).widget() for i in range(page.cats.count())]
+    groceries = next(r for r in rows if isinstance(r, fui.CategoryRow) and r.item.category == "Groceries")
+    page._edit_limit(groceries)
+    page._limit_panel.f.setText("300,00")
+    page._limit_panel.save()
+    assert window.ledger.limits() == {"Groceries": 300.0}
+    i18n.set_lang("en", persist=False)

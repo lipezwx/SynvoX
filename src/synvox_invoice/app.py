@@ -1675,9 +1675,9 @@ class App(QWidget):
         self.waves = finance_ui.WaveField(self)
         self.waves.lower()
 
-        for i in range(4):
+        for i, tab in enumerate(finance_ui.DOCK_ORDER):        # Ctrl+1..4 in the dock's order
             sc = QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self)
-            sc.activated.connect(lambda i=i: self.pages.currentIndex() == 1 and self.tabs.set_index(i))
+            sc.activated.connect(lambda t=tab: self.pages.currentIndex() == 1 and self.tabs.set_index(t))
         sc = QShortcut(QKeySequence.New, self)
         sc.activated.connect(self._shortcut_new)
         sc = QShortcut(QKeySequence("Ctrl+,"), self)
@@ -1783,12 +1783,12 @@ class App(QWidget):
         self.btn_new = GlassButton(tr("＋  New"), kind="primary", height=58, hpad=30)
         self.btn_new.clicked.connect(self._primary)
         head.addWidget(self.btn_new, 0, Qt.AlignBottom)
-        self.tabs = fui.Segmented([tr(t) for t in fui.TAB_LABELS])
-        for i, b in enumerate(self.tabs.buttons):
-            b.setToolTip(f"Ctrl+{i + 1}")
-        self.tabs.changed.connect(self.show_tab)
-        head.addWidget(self.tabs, 0, Qt.AlignBottom)
         wl.addLayout(head)
+        # the pages are switched from the floating dock at the bottom (added last, below the pages)
+        self.tabs = fui.Dock([tr(t) for t in fui.TAB_LABELS])
+        for i, tab in enumerate(fui.DOCK_ORDER):
+            self.tabs.buttons[tab].setToolTip(f"Ctrl+{i + 1}")
+        self.tabs.changed.connect(self.show_tab)
 
         scan = self.scan_page = QWidget()
         sl = QVBoxLayout(scan)
@@ -1805,6 +1805,8 @@ class App(QWidget):
         self.tab_stack = QStackedWidget()
         self.tab_stack.addWidget(scan)
         wl.addWidget(self.tab_stack, 1)
+        wl.addSpacing(2)
+        wl.addWidget(self.tabs, 0, Qt.AlignHCenter)
         self.pages.addWidget(work)
 
         self.entry = fui.EntrySheet(self, self.toast.show_message)
@@ -1976,8 +1978,7 @@ class App(QWidget):
         if not self.ledger:
             return
         s = self.ledger.summary()
-        n = s.overdue_count + s.due_soon_count
-        self.tabs.set_badge(self._fui.T_BILLS, f"· {n}" if n else "")
+        self.tabs.set_badge(self._fui.T_BILLS, s.overdue_count + s.due_soon_count, s.overdue_count > 0)
 
     def export_report(self):
         default = os.path.join(os.path.dirname(paths.default_export_path()),
