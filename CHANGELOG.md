@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.2.0 (2026-12-15)
+
+The window behaves like a window.
+
+- **Maximize.** A maximize button sits between minimize and close (double-clicking the top bar does the same).
+  The window fills the screen's work area, so the taskbar stays visible, with square corners; the button turns
+  into *Restore*. Dragging the top bar of a maximized window brings it back to its size under the cursor.
+- **Resize from any edge.** Every border and corner of the frameless window resizes it (the system's own
+  resize on Windows and Linux), instead of the small grip in the bottom-right corner.
+- **Shrinks without clipping.** The minimum size now comes from the pages themselves: about 830 × 725
+  (a little wider for the company Scan page in Portuguese), so it fits a 1366 × 768 screen. Long lines on the
+  welcome screen shrink a touch instead of widening the window; the Scan footer and fields narrow, and a
+  summary that no longer fits ends in "…" with the full text on hover. Before, the window could be dragged
+  smaller than its content, which then overlapped.
+- **Remembers its size.** Synvox opens at the size and place you left it (`window.json`), maximized if it was,
+  as long as that still fits a screen.
+- **Wide dock.** The floating dock runs along the bottom of the page and its places share the width, so it
+  grows and shrinks with the window.
+- **Centred sheets.** Settings, *New entry*, document details and the rest open in the middle of the window,
+  rising and fading in over the dimmed page, instead of sliding in on the right. Each sheet is as tall as its
+  content (Settings grows when the AI section opens) and scrolls when the window is short. Monthly limits still
+  open next to the category that was clicked.
+- Screenshots refreshed (pt and en).
+
 ## 2.1.0 (2026-12-14)
 
 Merges the 1.7.0 branch, which was never released, into 2.0. Same Synvox name, logo and colours.

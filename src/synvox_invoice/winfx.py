@@ -54,6 +54,19 @@ def enable_acrylic(hwnd, tint="#0B100E", alpha=0x66):
         return False
 
 
+def set_round_corners(hwnd, on):
+    """Windows 11: rounded corners for a normal window, square ones while it fills the screen."""
+    if not supported() or _win_build() < 22000:
+        return
+    try:
+        from ctypes import wintypes
+        pref = ctypes.c_int(2 if on else 1)                       # DWMWCP_ROUND / DWMWCP_DONOTROUND
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(int(hwnd)), 33,
+                                                   ctypes.byref(pref), ctypes.sizeof(pref))
+    except Exception:
+        pass
+
+
 def disable_acrylic(hwnd):
     if not supported():
         return

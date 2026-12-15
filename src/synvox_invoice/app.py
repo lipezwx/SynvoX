@@ -1,4 +1,5 @@
 import dataclasses
+import json
 import math
 import os
 import re
@@ -6,14 +7,15 @@ import threading
 import time
 from datetime import datetime
 
-from PySide6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnimation, QRectF, QSize,
-                            Qt, QTimer, QVariantAnimation, Signal)
+from PySide6.QtCore import (QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnimation, QRect, QRectF,
+                            QSize, Qt, QTimer, QVariantAnimation, Signal)
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetrics, QGuiApplication, QImage, QKeySequence,
-                           QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient, QShortcut)
+                           QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient,
+                           QRegion, QShortcut)
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QApplication, QComboBox,
                                QFileDialog, QFrame, QGraphicsDropShadowEffect,
                                QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QScrollArea, QSizeGrip, QStackedWidget, QStyledItemDelegate,
+                               QScrollArea, QSizePolicy, QStackedWidget, QStyledItemDelegate,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from . import APP_NAME, __version__, ai_vision, core, i18n, ocr, paths, winfx
@@ -599,7 +601,8 @@ class DropZone(HoverMixin, QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setFixedHeight(124)
+        self.setMinimumHeight(88)                   # 124 normally, a bit lower on a short window
+        self.setMaximumHeight(124)
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
         self._init_hover()
@@ -611,6 +614,9 @@ class DropZone(HoverMixin, QWidget):
         self._t = 0.0
         self._clock = QTimer(self)
         self._clock.timeout.connect(self._tick)
+
+    def sizeHint(self):
+        return QSize(400, 124)
 
     def _tick(self):
         self._t += 0.033
@@ -974,26 +980,42 @@ class Sheet(GlassCard):
         p.drawRoundedRect(rect, self.radius, self.radius)
 
 
+def window_radius(widget):
+    """Corner radius of the window a widget lives in: 30 normally, square when maximized."""
+    win = widget.window()
+    return win.corner_radius() if hasattr(win, "corner_radius") else 30
+
+
 class SidePanel(QWidget):
-    """Overlay: dimmed scrim + a floating acrylic sheet sliding in from the right.
+    """Overlay: dimmed scrim + a floating acrylic sheet that rises into the middle of the window.
     Every panel in the app (settings, new entry, document details) moves and closes the same way:
-    Esc or a click on the dimmed area closes it."""
+    Esc or a click on the dimmed area closes it. W is the sheet's width. Its height follows its
+    content, up to H_MAX or the window (then the content scrolls inside)."""
     W = px(470)
+    H_MAX = px(780)
+    RISE = 36                                   # px the sheet travels up while it fades in
     closed = Signal()
 
     def __init__(self, parent):
         super().__init__(parent)
         self.hide()
         self._fade = 0.0
+        self._pix = None                         # snapshot of the sheet, shown while it moves
+        self._pix_rect = QRect()
         self.sheet = Sheet(self)
         self._anim = QVariantAnimation(self)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self._anim.valueChanged.connect(self._step)
+        self._anim.finished.connect(self._settled)
 
     def show_panel(self):
+        self._watch_content()
         self.setGeometry(self.parentWidget().rect())
         self.show()
         self.raise_()
+        raise_edges = getattr(self.parentWidget(), "_raise_edges", None)
+        if raise_edges:                          # the window's resize edges stay grabbable
+            raise_edges()
         self._anim.setEasingCurve(QEasingCurve.OutQuint)
         self._animate(1.0, 420)
 
@@ -1003,24 +1025,99 @@ class SidePanel(QWidget):
 
     def _animate(self, end, dur):
         self._anim.stop()
+        if ms(dur):
+            self._snapshot()
         self._anim.setStartValue(self._fade)
         self._anim.setEndValue(end)
         self._anim.setDuration(ms(dur) or 1)
         self._anim.start()
 
+    def _snapshot(self):
+        """While it moves the sheet is drawn from a picture that fades with the scrim, and the
+        real one waits out of sight (still focusable, so a field can take the cursor at once).
+        A picture, not an opacity effect: Qt can't nest that over the buttons' own shadows."""
+        self._pix = None
+        self.sheet.setGeometry(self._sheet_rect(1.0))
+        if self.sheet.layout() is not None:
+            self.sheet.layout().activate()
+        dpr = self.sheet.devicePixelRatioF()
+        pix = QPixmap(self.sheet.size() * dpr)
+        pix.setDevicePixelRatio(dpr)
+        pix.fill(Qt.transparent)                 # the sheet's rounded corners stay see-through
+        self.sheet.render(pix, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
+        self._pix = pix
+        self._place()
+
     def _step(self, v):
         self._fade = v
         self._place()
         self.update()
-        if v <= 0.001 and self._anim.endValue() == 0.0:
+
+    def _settled(self):
+        self._pix = None
+        if self._anim.endValue() == 0.0:
             self.hide()
             self.closed.emit()
+        else:
+            self._place()
+            self.update()
+
+    def _sheet_rect(self, fade):
+        """Where the sheet sits at a point of its entrance (fade 0 → 1): centred, rising."""
+        m = 24
+        w = min(self.W, self.width() - 2 * m)
+        h = min(self.H_MAX, self.height() - 2 * m, self._content_height(w))
+        x = (self.width() - w) // 2
+        y = (self.height() - h) // 2 + int((1 - fade) * self.RISE)
+        return QRect(x, y, w, h)
 
     def _place(self):
-        m = 18
-        h = self.height() - 2 * m
-        x = self.width() - self.W - m + int((1 - self._fade) * (self.W + 40))
-        self.sheet.setGeometry(x, m, self.W, h)
+        r = self._sheet_rect(self._fade)
+        if self._pix is not None:
+            self._pix_rect = r
+            self.sheet.setGeometry(-r.width() - 10000, r.y(), r.width(), r.height())
+        else:
+            self.sheet.setGeometry(r)
+
+    def _content_height(self, w):
+        """Height the sheet needs at width w: its layout, with each scroll area counted at the
+        full height of what it scrolls."""
+        lay = self.sheet.layout()
+        if lay is None:
+            return self.H_MAX
+
+        def need(layout, width):
+            return layout.heightForWidth(width) if layout.hasHeightForWidth() else layout.sizeHint().height()
+
+        h = need(lay, w)
+        m = lay.contentsMargins()
+        for sa in self.sheet.findChildren(QScrollArea):
+            body = sa.widget()
+            if body is None or body.layout() is None or not sa.isVisibleTo(self.sheet):
+                continue
+            h += max(0, need(body.layout(), w - m.left() - m.right()) - sa.sizeHint().height())
+        return h + 6
+
+    def _watch_content(self):
+        """Grow or shrink with the content (a section opening, details filling in)."""
+        for w in [self.sheet] + [sa.widget() for sa in self.sheet.findChildren(QScrollArea) if sa.widget()]:
+            if not w.property("_watched"):
+                w.setProperty("_watched", True)
+                w.installEventFilter(self)
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.LayoutRequest and self.isVisible() and self._pix is None \
+                and self._anim.state() != QVariantAnimation.Running:
+            QTimer.singleShot(0, self._refit)
+        return False
+
+    def _refit(self):
+        if self.isVisible() and self._pix is None and self.sheet.geometry() != self._sheet_rect(self._fade):
+            self._place()
+            self.update()
+
+    def _visual_rect(self):
+        return self._pix_rect if self._pix is not None else self.sheet.geometry()
 
     def resizeEvent(self, e):
         self._place()
@@ -1029,16 +1126,21 @@ class SidePanel(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         clip = QPainterPath()
-        clip.addRoundedRect(QRectF(self.rect()), 30, 30)
+        rad = window_radius(self)
+        clip.addRoundedRect(QRectF(self.rect()), rad, rad)
         p.fillPath(clip, rgba(INK, 120 * self._fade))
-        r = QRectF(self.sheet.geometry())
+        r = QRectF(self._visual_rect())
         p.setPen(Qt.NoPen)
         for i in range(10, 0, -1):
             p.setBrush(QColor(0, 0, 0, int(9 * self._fade)))
             p.drawRoundedRect(r.adjusted(-i * 2, -i * 2 + 10, i * 2, i * 2 + 10), 30 + i * 2, 30 + i * 2)
+        if self._pix is not None:
+            p.setRenderHint(QPainter.SmoothPixmapTransform)
+            p.setOpacity(min(1.0, max(0.0, self._fade * 1.4)))
+            p.drawPixmap(self._pix_rect, self._pix)
 
     def mousePressEvent(self, e):
-        if not self.sheet.geometry().contains(e.position().toPoint()):
+        if not self._visual_rect().contains(e.position().toPoint()):
             self.close_panel()
 
     def keyPressEvent(self, e):
@@ -1046,6 +1148,59 @@ class SidePanel(QWidget):
             self.close_panel()
         else:
             super().keyPressEvent(e)
+
+
+class FitLabel(QLabel):
+    """One line of text that never widens the window: on a narrow window it first shrinks its
+    font (down to min_scale) and then ends in "…", with the whole line in the tooltip."""
+
+    def __init__(self, text="", min_scale=1.0):
+        super().__init__()
+        self._full = ""
+        self._base = None
+        self._min_scale = min_scale
+        self.setText(text)
+
+    def setFont(self, f):
+        self._base = QFont(f)
+        super().setFont(f)
+        self._fit()
+
+    def setText(self, text):
+        self._full = text or ""
+        self._fit()
+
+    def text(self):
+        return self._full
+
+    def sizeHint(self):                          # wants the whole line, at full size
+        fm = QFontMetrics(self._base or self.font())
+        m = self.contentsMargins()
+        return QSize(fm.horizontalAdvance(self._full) + m.left() + m.right() + 2, super().sizeHint().height())
+
+    def minimumSizeHint(self):
+        return QSize(0, super().minimumSizeHint().height())
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit()
+
+    def _fit(self):
+        base = self._base or self.font()
+        avail = self.contentsRect().width()
+        f = QFont(base)
+        if avail > 0 and self._full:
+            need = QFontMetrics(base).horizontalAdvance(self._full)
+            if need > avail and self._min_scale < 1.0:
+                scale = max(self._min_scale, avail / need)
+                if base.pixelSize() > 0:
+                    f.setPixelSize(max(1, int(base.pixelSize() * scale)))
+                else:
+                    f.setPointSizeF(base.pointSizeF() * scale)
+        QLabel.setFont(self, f)
+        shown = QFontMetrics(f).elidedText(self._full, Qt.ElideRight, avail) if avail > 0 else self._full
+        QLabel.setText(self, shown)
+        self.setToolTip(self._full if shown != self._full else "")
 
 
 def caption_label(text):
@@ -1619,6 +1774,90 @@ AI_CATEGORY = {
 }
 
 
+class ResizeEdge(QWidget):
+    """A thin invisible strip on the frameless window's border: drag it to resize. The system
+    does the resize where it can (Windows, Linux); elsewhere (macOS) the strip does it itself."""
+
+    def __init__(self, win, edges, cursor):
+        super().__init__(win)
+        self.edges = edges
+        self.setCursor(cursor)
+        self.setFocusPolicy(Qt.NoFocus)
+        self._press = None
+
+    def paintEvent(self, e):
+        # alpha 1: invisible, but it keeps the strip clickable where the window is see-through
+        QPainter(self).fillRect(self.rect(), QColor(0, 0, 0, 1))
+
+    def mousePressEvent(self, e):
+        if e.button() != Qt.LeftButton:
+            return
+        handle = self.window().windowHandle()
+        if handle is not None and handle.startSystemResize(self.edges):
+            return
+        self._press = (e.globalPosition().toPoint(), self.window().geometry())
+
+    def mouseMoveEvent(self, e):
+        if self._press is None:
+            return
+        start, g = self._press
+        d = e.globalPosition().toPoint() - start
+        win = self.window()
+        mw, mh = win.minimumWidth(), win.minimumHeight()
+        left, top, right, bottom = g.left(), g.top(), g.right(), g.bottom()
+        if self.edges & Qt.LeftEdge:
+            left = min(left + d.x(), right - mw + 1)
+        if self.edges & Qt.RightEdge:
+            right = max(right + d.x(), left + mw - 1)
+        if self.edges & Qt.TopEdge:
+            top = min(top + d.y(), bottom - mh + 1)
+        if self.edges & Qt.BottomEdge:
+            bottom = max(bottom + d.y(), top + mh - 1)
+        win.setGeometry(QRect(QPoint(left, top), QPoint(right, bottom)))
+
+    def mouseReleaseEvent(self, e):
+        self._press = None
+
+
+class MaxButton(GlassButton):
+    """Window chrome: maximize (one square) or restore (two overlapping squares). Drawn, not
+    typed, so it looks the same with every font."""
+
+    def __init__(self):
+        super().__init__("", height=42, px=15, circle=True)
+        self.restore = False
+
+    def set_restore(self, on):
+        self.restore = on
+        self.update()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        if self.isDown():
+            c = QRectF(self.rect()).center()
+            p.translate(c)
+            p.scale(0.96, 0.96)
+            p.translate(-c)
+        p.setPen(QPen(mix(CREAM, CREAM_HI, self._hover), 1.7))
+        p.setBrush(Qt.NoBrush)
+        c = QRectF(self.rect()).center()
+        if self.restore:
+            front = QRectF(c.x() - 7, c.y() - 3.5, 10.5, 10.5)
+            outside = QPainterPath()
+            outside.addRect(QRectF(self.rect()))
+            hole = QPainterPath()
+            hole.addRect(front.adjusted(-1.6, -1.6, 1.6, 1.6))
+            p.save()
+            p.setClipPath(outside.subtracted(hole))             # the back square hides behind the front
+            p.drawRoundedRect(QRectF(c.x() - 3.5, c.y() - 7, 10.5, 10.5), 2.2, 2.2)
+            p.restore()
+            p.drawRoundedRect(front, 2.2, 2.2)
+        else:
+            p.drawRoundedRect(QRectF(c.x() - 6, c.y() - 6, 12, 12), 2.6, 2.6)
+
+
 class App(QWidget):
     parsed = Signal(str, object)             # path, core.Extraction
     stage = Signal(str, str)                 # path, "ai" | "ocr" | "verify"
@@ -1631,13 +1870,20 @@ class App(QWidget):
         self.setWindowTitle(APP_NAME)
         screen = QApplication.primaryScreen().availableGeometry()
         self.resize(min(1320, screen.width() - 40), min(880, screen.height() - 40))
-        self.setMinimumSize(1000, 700)
+        # no fixed minimum: the layout sets it, so the window shrinks as far as its pages can
+        # without clipping (about 830-920 × 725, depending on the language and the space)
         self.setWindowFlags(Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAcceptDrops(True)
         self.setStyleSheet(STYLE)
 
         self.drag_pos = None
+        self._drag_from_max = False
+        self._maxed = False                   # filling the screen's work area (see toggle_maximize)
+        self._normal_geo = None               # where the window was before it was maximized
+        self._start_max = False
+        self._win_file = os.path.join(paths.data_dir(), "window.json")
+        self._restore_geometry()
         self._shown_once = False
         self._pending = 0
         self._paths = set()
@@ -1657,7 +1903,7 @@ class App(QWidget):
         self._mode_file = os.path.join(paths.data_dir(), "last_mode.txt")
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(40, 22, 40, 26)
+        layout.setContentsMargins(40, 18, 40, 20)
         layout.setSpacing(16)
         layout.addWidget(self.top_bar())
 
@@ -1682,9 +1928,14 @@ class App(QWidget):
         sc.activated.connect(self._shortcut_new)
         sc = QShortcut(QKeySequence("Ctrl+,"), self)
         sc.activated.connect(self.open_settings)
-        self.grip = QSizeGrip(self)
-        self.grip.setFixedSize(18, 18)
-        self.grip.setStyleSheet("background: transparent;")
+        # frameless window: every border and corner resizes it
+        E = Qt.Edge
+        self._edges = [ResizeEdge(self, e, c) for e, c in (
+            (E.LeftEdge, Qt.SizeHorCursor), (E.RightEdge, Qt.SizeHorCursor),
+            (E.TopEdge, Qt.SizeVerCursor), (E.BottomEdge, Qt.SizeVerCursor),
+            (E.LeftEdge | E.TopEdge, Qt.SizeFDiagCursor), (E.RightEdge | E.BottomEdge, Qt.SizeFDiagCursor),
+            (E.RightEdge | E.TopEdge, Qt.SizeBDiagCursor), (E.LeftEdge | E.BottomEdge, Qt.SizeBDiagCursor))]
+        self._place_edges()
         self.parsed.connect(self.on_parsed)
         self.failed.connect(self.on_failed)
         self.stage.connect(self.on_stage)
@@ -1746,14 +1997,17 @@ class App(QWidget):
         self.btn_settings.setFocusPolicy(Qt.NoFocus)
         self.btn_settings.clicked.connect(self.open_settings)
         btn_min = GlassButton("—", height=42, px=15, circle=True)
+        self.btn_max = MaxButton()
         btn_close = GlassButton("✕", height=42, px=15, circle=True)
-        for b in (btn_min, btn_close):
+        for b in (btn_min, self.btn_max, btn_close):
             b.setFocusPolicy(Qt.NoFocus)             # window chrome, not part of the tab order
         btn_min.clicked.connect(self.showMinimized)
+        self.btn_max.clicked.connect(self.toggle_maximize)
         btn_close.clicked.connect(self.fade_close)
         self._chrome = (btn_min, btn_close)
         lay.addWidget(self.btn_settings)
         lay.addWidget(btn_min)
+        lay.addWidget(self.btn_max)
         lay.addWidget(btn_close)
         self._retranslate_chrome()
         return bar
@@ -1762,6 +2016,7 @@ class App(QWidget):
         self.logo.setToolTip(tr("Synvox {v} · home", v=__version__))
         self.btn_settings.setToolTip(tr("Settings (Ctrl+,)"))
         self._chrome[0].setToolTip(tr("Minimize"))
+        self.btn_max.setToolTip(tr("Restore") if self._maxed else tr("Maximize"))
         self._chrome[1].setToolTip(tr("Close"))
 
     def open_settings(self):
@@ -1806,7 +2061,7 @@ class App(QWidget):
         self.tab_stack.addWidget(scan)
         wl.addWidget(self.tab_stack, 1)
         wl.addSpacing(2)
-        wl.addWidget(self.tabs, 0, Qt.AlignHCenter)
+        wl.addWidget(self.tabs)                      # wide: spans the page, its places share the width
         self.pages.addWidget(work)
 
         self.entry = fui.EntrySheet(self, self.toast.show_message)
@@ -1817,6 +2072,7 @@ class App(QWidget):
         self._sync_actions()
         self.stamp.raise_()
         self.toast.raise_()
+        self._raise_edges()
 
     def _teardown_work(self):
         """Throw the workspace away (language change); keep the scanned rows for the new one."""
@@ -2023,13 +2279,19 @@ class App(QWidget):
 
         self.in_user = QLineEdit()
         self.in_user.setPlaceholderText(core.DEFAULT_LANCADO_POR)
-        self.in_user.setFixedSize(250, FIELD_H)
+        self.in_user.setFixedHeight(FIELD_H)            # 250 wide when there's room, narrower when not
+        self.in_user.setMinimumWidth(140)
+        self.in_user.setMaximumWidth(250)
+        self.in_user.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.in_user.setText(core.DEFAULT_LANCADO_POR)
 
         self.in_tipo = QComboBox()
         self.in_tipo.setEditable(True)
         self.in_tipo.addItems(TIPOS)
-        self.in_tipo.setFixedSize(190, FIELD_H)
+        self.in_tipo.setFixedHeight(FIELD_H)
+        self.in_tipo.setMinimumWidth(130)
+        self.in_tipo.setMaximumWidth(190)
+        self.in_tipo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
         self.btn_details = GlassButton(tr("Details"))
         self.btn_details.setToolTip(tr("Everything read from the selected document: checks, taxes, "
@@ -2134,9 +2396,10 @@ class App(QWidget):
         row.setSpacing(20)
         left = QVBoxLayout()
         left.setSpacing(2)
-        self.summary = QLabel("")
+        self.summary = FitLabel("", min_scale=0.75)
         self.summary.setFont(font(T_TITLE, QFont.DemiBold))
-        self.hint = QLabel("")
+        self.summary.setMinimumWidth(px(130))         # "3 documents" always reads
+        self.hint = FitLabel("")                       # ends in … rather than widen the window
         self.hint.setFont(font(T_CAPTION))
         self.hint.setStyleSheet(f"color: {MUTED.name()};")
         left.addWidget(self.summary)
@@ -2147,7 +2410,10 @@ class App(QWidget):
         self.btn_export.clicked.connect(self.export)
 
         self.bill_cat = QComboBox()
-        self.bill_cat.setFixedSize(px(235), 58)
+        self.bill_cat.setFixedHeight(58)
+        self.bill_cat.setMinimumWidth(px(150))
+        self.bill_cat.setMaximumWidth(px(235))
+        self.bill_cat.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.bill_cat.setToolTip(tr("Category for the bills you add from this list.\n"
                                     "Auto category files each bill by its supplier: what you chose "
                                     "before for that supplier, the document type, or rules "
@@ -2513,7 +2779,80 @@ class App(QWidget):
         self.clear_all()
 
     # ---------- window ----------
+    def corner_radius(self):
+        return 0 if self._maxed else 30
+
+    def toggle_maximize(self):
+        """Fill the screen's work area (the taskbar stays visible), or go back to the size the
+        window had. Done by hand because a frameless window maximized by the system covers the
+        taskbar on some setups."""
+        if self._maxed:
+            self._maxed = False
+            geo = self._normal_geo or QRect(self.x() + 60, self.y() + 40, 1320, 880)
+            self.setGeometry(geo)
+        else:
+            self._normal_geo = self.geometry()
+            self._maxed = True
+            screen = self.screen() or QApplication.primaryScreen()
+            self.setGeometry(screen.availableGeometry())
+        self._sync_maximized()
+
+    def _sync_maximized(self):
+        self.btn_max.set_restore(self._maxed)
+        self._retranslate_chrome()
+        for edge in self._edges:
+            edge.setVisible(not self._maxed)
+        if self._acrylic:
+            winfx.set_round_corners(self.winId(), not self._maxed)
+        for sp in self.findChildren(SidePanel):
+            sp.update()
+        self.update()
+
+    def _place_edges(self):
+        if not hasattr(self, "_edges"):
+            return
+        w, h, t, c = self.width(), self.height(), 6, 18
+        rects = [(0, c, t, h - 2 * c), (w - t, c, t, h - 2 * c), (c, 0, w - 2 * c, t), (c, h - t, w - 2 * c, t),
+                 (0, 0, c, c), (w - c, h - c, c, c), (w - c, 0, c, c), (0, h - c, c, c)]
+        for edge, r in zip(self._edges, rects):
+            edge.setGeometry(*r)
+        self._raise_edges()
+
+    def _raise_edges(self):
+        for edge in getattr(self, "_edges", ()):
+            edge.raise_()
+
+    def _restore_geometry(self):
+        """Open at the size and place the window had last time, if that still fits a screen."""
+        try:
+            with open(self._win_file, encoding="utf-8") as f:
+                d = json.load(f)
+            geo = QRect(int(d["x"]), int(d["y"]), int(d["w"]), int(d["h"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        for screen in QGuiApplication.screens():
+            area = screen.availableGeometry()
+            if area.intersects(geo) and area.contains(geo.topLeft() + QPoint(80, 20)):
+                geo.setWidth(max(self.minimumWidth(), min(geo.width(), area.width())))
+                geo.setHeight(max(self.minimumHeight(), min(geo.height(), area.height())))
+                self.setGeometry(geo)
+                self._start_max = bool(d.get("maximized"))
+                return
+
+    def _save_geometry(self):
+        g = self._normal_geo if self._maxed and self._normal_geo else self.geometry()
+        try:
+            with open(self._win_file, "w", encoding="utf-8") as f:
+                json.dump({"x": g.x(), "y": g.y(), "w": g.width(), "h": g.height(), "maximized": self._maxed}, f)
+        except OSError:
+            pass
+
+    def closeEvent(self, e):
+        self._save_geometry()
+        super().closeEvent(e)
+
     def fade_close(self):
+        self._save_geometry()
         self._close_anim = QPropertyAnimation(self, b"windowOpacity", self)
         self._close_anim.setDuration(ms(200) or 1)
         self._close_anim.setEndValue(0.0)
@@ -2528,6 +2867,8 @@ class App(QWidget):
         self.welcome.play()
         self.logo.stamp_in(250)
         self._apply_acrylic()
+        if self._start_max and not self._maxed:
+            self.toggle_maximize()
         if ms(1):
             self.setWindowOpacity(0.0)
             self._open_anim = QPropertyAnimation(self, b"windowOpacity", self)
@@ -2539,7 +2880,7 @@ class App(QWidget):
         super().resizeEvent(e)
         if hasattr(self, "title_sw"):            # large title steps down on narrow windows
             self.title_sw.set_large(self.width() >= 1200)
-        self.grip.move(self.width() - self.grip.width() - 8, self.height() - self.grip.height() - 8)
+        self._place_edges()
         if hasattr(self, "waves"):
             self.waves.setGeometry(self.rect())
         for sp in self.findChildren(SidePanel):
@@ -2614,8 +2955,9 @@ class App(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        rad = self.corner_radius()
         clip = QPainterPath()
-        clip.addRoundedRect(rect, 30, 30)
+        clip.addRoundedRect(rect, rad, rad)
         p.setClipPath(clip)
         if getattr(self, "_backdrop", None) is not None:
             p.setCompositionMode(QPainter.CompositionMode_Source)
@@ -2634,9 +2976,10 @@ class App(QWidget):
                                   R_CARD + i * 1.5, R_CARD + i * 1.5)
 
         p.setClipping(False)
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(rgba(CREAM, 22), 1))
-        p.drawRoundedRect(rect, 30, 30)
+        if not self._maxed:                          # a maximized window has no outline to draw
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(rgba(CREAM, 22), 1))
+            p.drawRoundedRect(rect, rad, rad)
 
     # ---------- drag & drop of PDFs ----------
     @staticmethod
@@ -2672,12 +3015,32 @@ class App(QWidget):
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
             self.drag_pos = e.globalPosition().toPoint()
+            self._drag_from_max = self._maxed
 
     def mouseMoveEvent(self, e):
-        if self.drag_pos is not None:
-            delta = e.globalPosition().toPoint() - self.drag_pos
-            self.move(self.x() + delta.x(), self.y() + delta.y())
-            self.drag_pos = e.globalPosition().toPoint()
+        if self.drag_pos is None:
+            return
+        now = e.globalPosition().toPoint()
+        delta = now - self.drag_pos
+        if self._drag_from_max:
+            if delta.manhattanLength() < 8:          # a click, not a drag yet
+                return
+            # dragging a maximized window: it comes back to its own size under the cursor
+            self._drag_from_max = False
+            ratio = (now.x() - self.x()) / max(1, self.width())
+            self.toggle_maximize()
+            self.move(int(now.x() - ratio * self.width()), max(0, now.y() - 30))
+            self.drag_pos = now
+            return
+        self.move(self.x() + delta.x(), self.y() + delta.y())
+        self.drag_pos = now
 
     def mouseReleaseEvent(self, e):
         self.drag_pos = None
+        self._drag_from_max = False
+
+    def mouseDoubleClickEvent(self, e):
+        # double-click on the top bar's empty space maximizes / restores, like any window
+        if e.button() == Qt.LeftButton and e.position().y() < 80:
+            self.drag_pos = None
+            self.toggle_maximize()
