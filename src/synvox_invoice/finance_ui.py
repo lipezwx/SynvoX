@@ -15,7 +15,7 @@ import threading
 import time
 from datetime import date, timedelta
 
-from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer, QUrl,
+from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QPointF, QRect, QRectF, QSize, Qt, QTimer, QUrl,
                             QVariantAnimation, Signal)
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence,
                            QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient,
@@ -23,10 +23,10 @@ from PySide6.QtGui import (QColor, QDesktopServices, QFont, QFontMetrics, QIcon,
 from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QButtonGroup, QComboBox,
                                QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QScrollArea,
-                               QTableWidget, QTableWidgetItem, QToolTip, QVBoxLayout, QWidget)
+                               QSizePolicy, QTableWidget, QTableWidgetItem, QToolTip, QVBoxLayout, QWidget)
 
 from . import core, daily_tip, finance, i18n
-from .app import (GlassButton, GlassCard, HoverMixin, RowDelegate, SidePanel, Switch, fade_in,
+from .app import (FitLabel, GlassButton, GlassCard, HoverMixin, RowDelegate, SidePanel, Switch, fade_in,
                   focus_ring, glass_edge, glass_fill, paint_acrylic, stagger_in)
 from .i18n import tr, trc, trn
 from .theme import (AMBER, CREAM, CREAM_HI, DANGER, FIELD_H, FOREST, INK, MUTED, OLIVE, ORO, ORO_HI, R_CARD,
@@ -579,10 +579,10 @@ class WelcomePage(QWidget):
 
         self.hello = HandwrittenTitle("", 76)
         lay.addWidget(self.hello)
-        self.q = QLabel("")
+        self.q = FitLabel("", min_scale=0.7)      # shrinks a little on a narrow window
         self.q.setFont(serif_font(T_LARGE - 4))
         self.q.setStyleSheet(f"color: {CREAM.name()};")
-        self.sub = QLabel("")
+        self.sub = FitLabel("", min_scale=0.7)
         self.sub.setFont(font(T_BODY))
         self.sub.setStyleSheet(f"color: {SOFT.name()};")
         self._fades = []
@@ -592,7 +592,7 @@ class WelcomePage(QWidget):
             w.setGraphicsEffect(fx)
             self._fades.append(fx)
             lay.addWidget(w)
-        lay.addSpacing(26)
+        lay.addSpacing(18)
 
         row = QHBoxLayout()
         row.setSpacing(28)
@@ -638,7 +638,7 @@ class WelcomePage(QWidget):
         fx = QGraphicsOpacityEffect(self.foot)
         self.foot.setGraphicsEffect(fx)
         self._fades.append(fx)
-        lay.addSpacing(18)
+        lay.addSpacing(12)
         lay.addWidget(self.foot)
         lay.addStretch(2)
 
@@ -665,8 +665,14 @@ class WelcomePage(QWidget):
 
     def _apply_stage(self):
         lang = self.stage == "lang"
-        for key, c in self.cards.items():
-            c.setVisible((key in ("pt", "en")) == lang)
+        # hide first, then show: four cards visible at once, even for a moment, would set a
+        # minimum four cards wide and the window would grow to it
+        show = [c for key, c in self.cards.items() if (key in ("pt", "en")) == lang]
+        for c in self.cards.values():
+            if c not in show:
+                c.setVisible(False)
+        for c in show:
+            c.setVisible(True)
         if lang:
             self.hello.set_text("Bem-vindo  ·  Welcome")
             self.q.setText("Escolha seu idioma  ·  Choose your language")
@@ -965,6 +971,7 @@ class DockButton(HoverMixin, QAbstractButton):
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
         self.setFixedHeight(height)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)    # the wide dock shares its width
         self._f = font(15, QFont.DemiBold)
         self.badge = 0
         self.badge_color = DANGER
@@ -1033,6 +1040,7 @@ class DockSign(QLabel):
 
 class Dock(GlassCard):
     """Floating navigation at the bottom of a space: Income − Bills = Net balance, then Scan.
+    It spans the page's width and its places share it, so it grows and shrinks with the window.
     Same contract as Segmented (index, set_index, changed, buttons by tab index, set_badge)."""
     changed = Signal(int)
     H = 66
@@ -1611,6 +1619,9 @@ class BillsPage(QWidget):
         self.filter = Segmented([trc("filter", f) for f in FILTERS], height=52)
         self.filter.changed.connect(lambda *_: self.refresh())
         note = None if self.manual else muted(tr("Company bills come from scanned documents"), 14)
+        if note is not None:                       # wraps on a narrow window instead of widening it
+            note.setWordWrap(True)
+            note.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         lay.addLayout(page_header(self.filter, note))
 
         inner = QVBoxLayout()
@@ -2634,14 +2645,14 @@ class LimitPanel(SidePanel):
         self.f.setFocus(Qt.OtherFocusReason)
         self.f.selectAll()
 
-    def _place(self):
+    def _sheet_rect(self, fade):
         m, a = 18, self._anchor
         x = min(max(m, a.left()), self.width() - self.W - m)
         y = a.bottom() + 6
         if y + self.H > self.height() - m:
             y = a.top() - self.H - 6
-        y = max(m, y) + (1 - self._fade) * 16
-        self.sheet.setGeometry(int(x), int(y), self.W, self.H)
+        y = max(m, y) + (1 - fade) * 16
+        return QRect(int(x), int(y), self.W, self.H)
 
     def close_panel(self):
         self.parentWidget().setFocus(Qt.OtherFocusReason)     # no stray keyboard ring once it's gone

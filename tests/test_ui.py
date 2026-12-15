@@ -104,3 +104,63 @@ def test_dock_and_net_balance(window):
     page._limit_panel.save()
     assert window.ledger.limits() == {"Groceries": 300.0}
     i18n.set_lang("en", persist=False)
+
+
+def test_window_maximizes_restores_and_remembers(window, qapp):
+    from PySide6.QtCore import QRect
+    from synvox_invoice.app import App
+    window.setGeometry(QRect(30, 40, 1100, 760))
+    before = window.geometry()
+    window.toggle_maximize()
+    area = window.screen().availableGeometry()
+    assert window._maxed and window.geometry().topLeft() == area.topLeft()
+    assert window.corner_radius() == 0 and not any(e.isVisible() for e in window._edges)
+    assert window.btn_max.restore and window.btn_max.toolTip() == "Restore"
+    window.toggle_maximize()
+    assert not window._maxed and window.geometry() == before and window.btn_max.toolTip() == "Maximize"
+    window.close()                                  # the size and place come back next time
+    import json
+    with open(window._win_file, encoding="utf-8") as f:
+        saved = json.load(f)
+    assert (saved["w"], saved["h"], saved["maximized"]) == (1100, 760, False)
+    again = App()                                   # the test screen is small: clamped to it
+    assert again.width() == min(1100, again.screen().availableGeometry().width())
+    again.deleteLater()
+
+
+def test_panels_open_in_the_middle_and_the_dock_is_wide(window):
+    from synvox_invoice import finance_ui as fui
+    window.resize(1320, 880)
+    window.show()
+    window.open_mode("personal")
+    window.open_settings()
+    sp = window.settings_panel
+    sp._anim.setCurrentTime(sp._anim.duration())    # jump to the end of the entrance
+    sheet = sp.sheet.geometry()
+    assert abs(sheet.center().x() - sp.width() / 2) <= 2
+    assert abs(sheet.center().y() - sp.height() / 2) <= 2
+    assert sp._pix is None and sp.sheet.graphicsEffect() is None
+    assert window.tabs.width() > window.width() * 0.8                    # spans the page
+    b = window.tabs.buttons
+    assert abs(b[fui.T_INCOME].width() - b[fui.T_BILLS].width()) <= 2  # places share the width
+
+
+def test_window_shrinks_without_clipping(window, qapp):
+    from synvox_invoice.theme import font
+    qapp.setFont(font(15))                          # as the app runs (see __main__)
+    window.resize(1320, 880)
+    window.show()
+    from PySide6.QtTest import QTest
+    for stage in ("lang", "mode", "lang", "mode"):  # switching steps never grows the window
+        window.welcome.show_stage(stage)
+        QTest.qWait(30)
+        assert window.width() == 1320
+    window.open_mode("company")
+    QTest.qWait(50)                                 # let the layout settle
+    window.resize(10, 10)
+    QTest.qWait(50)
+    window.resize(10, 10)                           # again, against the settled minimum
+    lay = window.layout()
+    assert window.width() == window.minimumWidth() <= 960
+    assert window.height() == window.minimumHeight() <= 728              # fits a 1366×768 screen
+    assert window.minimumWidth() >= lay.minimumSize().width()

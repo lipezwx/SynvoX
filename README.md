@@ -9,7 +9,7 @@
   and your bills, income and balance keep themselves. Company or personal, in Português or English.
 </p>
 
-<p align="center"><a href="https://github.com/lipezwx/SynvoX/releases/latest"><b>⬇️ Download</b></a> · v2.1.0 · Windows · macOS · Linux · Free · Open source · No account · Works offline</p>
+<p align="center"><a href="https://github.com/lipezwx/SynvoX/releases/latest"><b>⬇️ Download</b></a> · v2.2.0 · Windows · macOS · Linux · Free · Open source · No account · Works offline</p>
 
 <p align="center">
   <img src="docs/welcome.png" alt="Synvox welcome screen: handwritten Bem-vindo ao Synvox, Company or Personal" width="860">
@@ -53,8 +53,15 @@ Na primeira vez ele pergunta o idioma; dá para trocar depois no rodapé da tela
 
 Pick **Company** or **Personal** on the welcome screen (keys `1` / `2`). Each space has its own book (bills,
 income, starting balance) in a local SQLite file; nothing leaves your computer unless you turn on a cloud AI.
-Click the space name (or the logo) to switch. Pages are switched from the floating dock at the bottom,
-which reads like the sum it stands for: **Income − Bills = Net balance**, then **Scan**.
+Click the space name (or the logo) to switch. Pages are switched from the floating dock that runs along the
+bottom of the window, which reads like the sum it stands for: **Income − Bills = Net balance**, then **Scan**.
+Settings, new entries and document details open as a sheet in the middle of the window.
+
+### The window
+
+Drag any border or corner to resize it, as small as about 830 × 725 (it fits a 1366 × 768 screen), or use the
+maximize button (or double-click the top bar) to fill the screen; drag the top bar to bring it back. Synvox opens
+next time at the size and place you left it.
 
 | Page | What it does |
 |---|---|
@@ -163,7 +170,7 @@ packaged. Python 3.10–3.12. Every push to `main` builds all three on GitHub Ac
 
 | What | Where (Windows · macOS · Linux) |
 |---|---|
-| Books, settings, language, logs | `%LOCALAPPDATA%\Synvox\InvoiceExtractor` · `~/Library/Application Support/Synvox/InvoiceExtractor` · `~/.local/share/Synvox/InvoiceExtractor` |
+| Books, settings, language, window size, logs | `%LOCALAPPDATA%\Synvox\InvoiceExtractor` · `~/Library/Application Support/Synvox/InvoiceExtractor` · `~/.local/share/Synvox/InvoiceExtractor` |
 | Default export | `Documents/Contas_a_Pagar.xlsx` |
 | Default *Entered by* | `SYNVOX_USER`, else the OS user name |
 

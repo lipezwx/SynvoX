@@ -29,6 +29,8 @@ PT = {
     "Synvox {v} · home": "Synvox {v} · início",
     "Settings (Ctrl+,)": "Configurações (Ctrl+,)",
     "Minimize": "Minimizar",
+    "Maximize": "Maximizar",
+    "Restore": "Restaurar",
     "Close": "Fechar",
     "Close (Esc)": "Fechar (Esc)",
     "Net balance": "Saldo líquido",
