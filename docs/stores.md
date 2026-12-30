@@ -22,8 +22,8 @@ Once:
 
 For each version: upload the `.msix` in *Packages*. Microsoft signs it, hosts it and updates people. When it asks why
 the app needs `runFullTrust`: *it is a desktop app that reads the PDFs the user chooses and saves a spreadsheet where
-the user says*. The Store also asks for a privacy policy; say that books stay on the computer and that the optional
-cloud reader sends the scanned pages to the provider the user picked.
+the user says*. Answer *yes* when asked if the app handles personal information (invoices, with the cloud reader on)
+and give <https://github.com/lipezwx/SynvoX/blob/main/PRIVACY.md> as the privacy policy.
 
 ## winget
 

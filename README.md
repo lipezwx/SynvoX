@@ -177,6 +177,8 @@ The same workflow builds the Microsoft Store package, the winget manifests and t
 | Default export | `Documents/Contas_a_Pagar.xlsx` |
 | Default *Entered by* | `SYNVOX_USER`, else the OS user name |
 
+What stays on your computer and what doesn't: [PRIVACY.md](PRIVACY.md).
+
 ## Project layout
 
 ```
