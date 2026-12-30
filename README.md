@@ -166,6 +166,9 @@ packaged. Python 3.10–3.12. Every push to `main` builds all three on GitHub Ac
 | macOS | `installer/build_macos.sh` | `Synvox-Invoice-Extractor-<version>-macOS-<arch>.dmg` |
 | Linux | `installer/build_linux.sh` | `.deb` and `.AppImage` |
 
+The same workflow builds the Microsoft Store package, the winget manifests and the snap: see
+[docs/stores.md](docs/stores.md).
+
 ## Data
 
 | What | Where (Windows · macOS · Linux) |

@@ -17,7 +17,7 @@ BILL, INCOME = categorize.BILL, categorize.INCOME
     ("Plano de saúde Unimed", BILL, "personal", "Health"),
     ("Netflix", BILL, "personal", "Subscriptions"),
     ("Aluguel", BILL, "personal", "Housing"),
-    ("Salário Callebaut", INCOME, "personal", "Salary"),
+    ("Salário Acme", INCOME, "personal", "Salary"),
     ("Rendimento CDB", INCOME, "personal", "Investments"),
     ("Jadlog Logística Ltda", BILL, "company", "Freight"),
     ("DARF IRPJ", BILL, "company", "Taxes"),
