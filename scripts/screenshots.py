@@ -82,8 +82,8 @@ def demo_scan(app):
                   docintel.Check(True, "Read from the barcode on the page"),
                   docintel.Check(True, "{n} installments add up to the total", {"n": 2})] if ver else \
             [docintel.Check(False, "The reader wasn't sure of the amount", {})]
-        details = {"cnpj_fornecedor": "12345678000195", "destinatario": {"nome": "BARRY CALLEBAUT BRASIL",
-                                                                         "cnpj_cpf": "33014556000196"},
+        details = {"cnpj_fornecedor": "12345678000195", "destinatario": {"nome": "PADARIA AURORA LTDA",
+                                                                         "cnpj_cpf": "11222333000181"},
                    "natureza_operacao": "Prestação de serviço de transporte",
                    "totais": {"produtos": 1180.0, "frete": 54.56, "total_nota": 1234.56},
                    "impostos": {"icms": 141.6, "pis": 7.67, "cofins": 35.4, "ibs": 1.23, "cbs": 11.11,

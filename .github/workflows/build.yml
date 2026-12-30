@@ -3,6 +3,7 @@ name: Build
 # Every push to main builds and self-tests the installers for Windows, macOS and Linux.
 # When __version__ in src/synvox_invoice/__init__.py has no GitHub release yet, they are published
 # as release v<version> (the tag is created automatically). Bump the version to ship.
+# It also builds what the Microsoft Store, winget and the Snap Store need (docs/stores.md).
 # Run it by hand (Actions > Build > Run workflow) with "publish" on to release from any branch.
 on:
   push:
@@ -58,6 +59,23 @@ jobs:
           name: installer-windows
           path: installer/Output/*.exe
           if-no-files-found: error
+      - name: Install without questions, start, uninstall (what winget does)
+        shell: pwsh
+        run: .\installer\test_installer.ps1
+      - name: Microsoft Store package (packed, installed, started, removed)
+        continue-on-error: ${{ github.event_name != 'pull_request' }}   # a Store hiccup never holds a release back
+        shell: pwsh
+        run: .\installer\msix\build.ps1 -Test
+        env:
+          MSSTORE_IDENTITY_NAME: ${{ vars.MSSTORE_IDENTITY_NAME }}
+          MSSTORE_PUBLISHER: ${{ vars.MSSTORE_PUBLISHER }}
+          MSSTORE_PUBLISHER_NAME: ${{ vars.MSSTORE_PUBLISHER_NAME }}
+          MSSTORE_DISPLAY_NAME: ${{ vars.MSSTORE_DISPLAY_NAME }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store
+          path: installer/Output/store/*.msix
+          if-no-files-found: warn
 
   macos:
     needs: test
@@ -104,10 +122,49 @@ jobs:
             installer/Output/*.deb
           if-no-files-found: error
 
+  snap:
+    needs: linux
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-linux
+          path: out
+      - name: Unpack the app the linux job built
+        run: |
+          dpkg-deb -x out/*.deb deb
+          mkdir -p dist && mv deb/opt/synvox-invoice-extractor dist/SynvoxInvoiceExtractor
+          version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/synvox_invoice/__init__.py)
+          sed -i "s/^version: .*/version: '$version'/" snap/snapcraft.yaml
+      - name: Build the snap
+        id: snap
+        uses: snapcore/action-build@v1
+      - name: Smoke test (the installed snap starts and stays up)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+          sudo snap install --dangerous "${{ steps.snap.outputs.snap }}"
+          code=0
+          timeout 40 xvfb-run -a snap run synvox-invoice-extractor > snap.log 2>&1 || code=$?
+          cat snap.log
+          [ "$code" = "124" ] && exit 0
+          echo "the snap exited with $code"
+          QT_DEBUG_PLUGINS=1 timeout 40 xvfb-run -a snap run synvox-invoice-extractor 2>&1 | grep -i "cannot load\|no such file" || true
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snap
+          path: ${{ steps.snap.outputs.snap }}
+          if-no-files-found: error
+
   release:
-    needs: [windows, macos, linux]
+    # macOS has its own job below: some days GitHub has no Mac free, and that kept 2.2.0 from coming out.
+    needs: [windows, linux]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      publish: ${{ steps.ver.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
       - name: Should this run publish?
@@ -127,8 +184,17 @@ jobs:
       - uses: actions/download-artifact@v4
         if: steps.ver.outputs.publish == 'true'
         with:
+          pattern: installer-*
           path: dist-all
           merge-multiple: true
+      - name: winget manifests for this version
+        if: steps.ver.outputs.publish == 'true'
+        run: python3 installer/winget/make_manifests.py dist-all/Synvox-Invoice-Extractor-Setup-*.exe winget
+      - uses: actions/upload-artifact@v4
+        if: steps.ver.outputs.publish == 'true'
+        with:
+          name: winget-manifests
+          path: winget
       - name: Release notes
         if: steps.ver.outputs.publish == 'true'
         run: |
@@ -156,3 +222,39 @@ jobs:
           body_path: notes.md
           make_latest: true
           files: dist-all/*
+
+  release-macos:
+    # Adds the .dmg when it is ready. If the macOS job failed, "Re-run failed jobs" builds it and brings it here.
+    needs: [macos, release]
+    if: needs.release.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-macos
+          path: out
+      - run: gh release upload "v${{ needs.release.outputs.version }}" out/*.dmg --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  snap-store:
+    name: Snap Store (edge)
+    needs: [snap, release]
+    if: needs.release.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    env:
+      SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+    steps:
+      - name: Skip without store credentials
+        if: env.SNAPCRAFT_STORE_CREDENTIALS == ''
+        run: echo "::notice::SNAPCRAFT_STORE_CREDENTIALS is not set, so the snap was not uploaded."
+      - uses: actions/download-artifact@v4
+        if: env.SNAPCRAFT_STORE_CREDENTIALS != ''
+        with:
+          name: snap
+          path: out
+      - name: Upload to the edge channel
+        if: env.SNAPCRAFT_STORE_CREDENTIALS != ''
+        run: |
+          sudo snap install snapcraft --classic
+          snapcraft upload --release=edge out/*.snap

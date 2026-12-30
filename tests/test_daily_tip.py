@@ -21,7 +21,7 @@ def ledger(tmp_path, monkeypatch):
 
 def test_local_tip_priorities(ledger):
     assert "add this month's income" in daily_tip.local_tip(ledger, TODAY)
-    ledger.add_income("Salário Callebaut", 1400, received=TODAY - timedelta(days=4), recurring=True)
+    ledger.add_income("Salário Acme", 1400, received=TODAY - timedelta(days=4), recurring=True)
     ledger.add_bill("USF", 227.5, due=TODAY + timedelta(days=2), category="Education")
     assert daily_tip.local_tip(ledger, TODAY).startswith("Set aside R$ 227,50 for USF")
     ledger.add_bill("Enel", 92.3, due=TODAY - timedelta(days=2), category="Utilities")
@@ -35,12 +35,12 @@ def test_local_tip_short_month(ledger):
 
 
 def test_facts_have_totals_but_no_names(ledger):
-    ledger.add_income("Salário Callebaut", 1400, received=TODAY, notes="employer secret")
+    ledger.add_income("Salário Acme", 1400, received=TODAY, notes="employer secret")
     ledger.add_bill("Faculdade USF", 227.5, due=TODAY + timedelta(days=3), category="Education",
                     notes="boleto 123")
     f = daily_tip.facts(ledger, TODAY)
     assert "R$ 1.400,00" in f and "Education" in f
-    for private in ("Callebaut", "USF", "employer", "boleto"):
+    for private in ("Acme", "USF", "employer", "boleto"):
         assert private not in f
 
 

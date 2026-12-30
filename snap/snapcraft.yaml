@@ -1,0 +1,60 @@
+# Snap Store package. CI builds the app with installer/build_linux.sh first (dist/SynvoxInvoiceExtractor),
+# then this file wraps that folder into a strict snap.
+name: synvox-invoice-extractor
+title: Synvox Invoice Extractor
+version: '2.2.0' # CI sets this from src/synvox_invoice/__init__.py
+summary: Reads invoices and boletos, keeps your bills
+description: |
+  Drop a PDF and Synvox fills in the supplier, amounts, taxes and due dates, then checks
+  them against the barcode and the check digits. Your bills, income and balance keep
+  themselves, with a forecast for the rest of the month.
+
+  - Brazilian invoices (NF-e, NFS-e, CT-e), boletos and utility bills
+  - Two separate spaces: company and personal
+  - Installments become one bill each
+  - Monthly limits per category
+  - Export to a spreadsheet
+  - Portuguese and English
+
+  Private: your books stay on your computer, with no account. A cloud AI reader is
+  optional; when you turn it on, the pages you scan are sent to the provider you chose.
+website: https://github.com/lipezwx/SynvoX
+source-code: https://github.com/lipezwx/SynvoX
+issues: https://github.com/lipezwx/SynvoX/issues
+contact: https://github.com/lipezwx/SynvoX/issues
+license: MIT
+icon: src/synvox_invoice/assets/synvox_icon.png
+base: core22
+grade: stable
+confinement: strict
+compression: lzo
+
+architectures:
+  - build-on: [amd64]
+
+apps:
+  synvox-invoice-extractor:
+    command: app/SynvoxInvoiceExtractor
+    extensions: [gnome]
+    plugs:
+      - home # the PDFs you scan and the spreadsheet you save
+      - removable-media
+      - network # the optional AI reader
+
+parts:
+  synvox:
+    plugin: dump
+    source: dist/SynvoxInvoiceExtractor
+    organize:
+      '*': app/
+  x11-libs: # what Qt needs to open a window on X11 and doesn't bring along; a part of its own, so 'organize' leaves it be
+    plugin: nil
+    stage-packages:
+      - libxcb-cursor0
+      - libxcb-icccm4
+      - libxcb-image0
+      - libxcb-keysyms1
+      - libxcb-render-util0
+      - libxcb-shape0
+      - libxcb-util1
+      - libxkbcommon-x11-0
