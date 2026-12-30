@@ -15,7 +15,10 @@
   <img src="docs/welcome.png" alt="Synvox welcome screen: handwritten Bem-vindo ao Synvox, Company or Personal" width="860">
 </p>
 
-> **New in 2.1:** the 1.7 work is in. **Today's suggestion** on the Net balance page: one concrete thing to do
+> **New in 2.2:** the window behaves like a window. Maximise it, resize it from any edge down to about 830 × 725, and
+> it opens next time where you left it. Settings, new entries and document details open in the middle of the page.
+>
+> **2.1** brought the 1.7 work. **Today's suggestion** on the Net balance page: one concrete thing to do
 > today, written once a day by your AI model (in Português or English; it only sees totals) or by Synvox's own
 > rules. **Inter** is bundled so the app looks the same on Windows, macOS and Linux, with figures that line up,
 > and captions and secondary text are brighter.
@@ -143,7 +146,7 @@ Open the [latest release](https://github.com/lipezwx/SynvoX/releases/latest):
 | **Linux** Debian / Ubuntu | `synvox-invoice-extractor_<version>_amd64.deb` | `sudo apt install ./synvox-invoice-extractor_<version>_amd64.deb` |
 | **Linux** any distro | `Synvox-Invoice-Extractor-<version>-x86_64.AppImage` | `chmod +x` and run (needs `libfuse2`). |
 
-**Coming from 1.x or 2.0?** Nothing to do: 2.1 uses the same data folder, books and settings.
+**Coming from an earlier version?** Nothing to do: 2.2 uses the same data folder, books and settings.
 
 ## Run from source
 
